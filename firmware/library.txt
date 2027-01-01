@@ -132,7 +132,7 @@ strike/vsco/marimba@+15
 strike/vsco/timpani@+6
 strike/vsco/tubular-bells
 strike/vsco/xylophone
-blow/cabledmess/harmonium
+blow/cabledmess/harmonium=4
 blow/cloudbeer/bangdi@+10
 blow/cloudbeer/cornet
 blow/cloudbeer/qudi@+7

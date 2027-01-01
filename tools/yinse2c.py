@@ -476,7 +476,8 @@ def patch(root, sound, most, name, doc, aux, send, tables, measured, singer=(0, 
         spec = json.dumps(p["tables"][o["table"]])
         if spec not in tables:
             t = f"table_{len(tables)}"
-            tables[spec] = t, modal_c(t, measured) if measured else table_c(t, read_table(root, p["tables"][o["table"]]))
+            code = modal_c(t, measured) if measured else table_c(t, read_table(root, p["tables"][o["table"]]))
+            tables[spec] = next((x for x in tables.values() if x[1].replace(x[0], "T") == code.replace(t, "T")), (t, code))     # two sounds of the same takes: one table
         t = tables[spec][0]
         rows = seats(u, o["pan"])
         stereo |= any(abs(left - right) > 1e-9 for _, left, right in rows)
@@ -598,11 +599,12 @@ if __name__ == "__main__":
             tables[name] = f"own_{i}", table_c(f"own_{i}", read_table(Path(sys.argv[1]), f"yinse:wavetable/{name}"))
     else:
         parts = [convert(Path(sys.argv[1]), sound, tables) for sound in sys.argv[2:]]
+    tables = dict(tables.values())
     print("/* by tools/yinse2c.py: do not edit */", "#pragma once", '#include "msynth.h"', '#pragma GCC diagnostic ignored "-Wmissing-field-initializers"        /* a wavetable has no partials; saying so would change its id */',
-          *(code for _, code in tables.values()),
-          "static const ms_named TABLES[] = {" + ", ".join(f"{{{zlib.crc32(code.replace(t, 'T').encode()):#x}u, &{t}}}" for t, code in tables.values()) + "};",
+          *tables.values(),
+          "static const ms_named TABLES[] = {" + ", ".join(f"{{{zlib.crc32(code.replace(t, 'T').encode()):#x}u, &{t}}}" for t, code in tables.items()) + "};",
           *(before for before, _ in parts), sep="\n")
     if not parts:
-        print(f'#define TABLES_TAG "{zlib.crc32("".join(code for _, code in tables.values()).encode()):08x}"')
+        print(f'#define TABLES_TAG "{zlib.crc32("".join(tables.values()).encode()):08x}"')
     else:
         print("static const ms_patch PATCHES[] = {\n" + ",\n".join(patch for _, patch in parts) + "};")
