@@ -1,20 +1,22 @@
 # muser-fm1
 
-muser's wavetable synth on the M-VAVE FM-1: sounds from [muser-yinse](../muser-yinse), 53 in one firmware (`firmware/sounds.txt`).
+muser's wavetable synth on the M-VAVE FM-1: sounds from [muser-yinse](../muser-yinse), 55 in one bank (`firmware/sounds.txt`).
+The firmware is the engine; the sounds are a file beside it in the flash, replaced over USB without touching the firmware.
 
 - `engine/`: the synth in C (single precision, no heap, no libm), after `muser-engine/src/yinse_synth.rs`
-- `tools/yinse2c.py`: sounds as C tables. What the engine cannot play is an error, never left out quietly
+- `tools/yinse2c.py`: sounds as C tables, `tools/mkbank.c`: those as a bank file. What the engine cannot play is an error, never left out quietly
 - `firmware/`: the FM-1 app, on [fm1-base](https://github.com/charlesvestal/fm1-base) (fetched by `build.sh`, MPL-2.0)
 - `tests/`: the same notes on muser and on the C engine, compared
 
 ## Build and check
 
-    ./build.sh                                    # the sounds of firmware/sounds.txt: firmware/build/muser.fwsc
-    ./build.sh cloudbeer/restless-bass cloudbeer/arp-pluck --host     # the simulator
-    firmware/build/host/muser_host firmware/tests/basic.txt firmware/build/host
-    uv run tests/compare.py ../muser-yinse cloudbeer/restless-bass
+    ./build.sh                                    # the firmware: firmware/build/muser.fwsc
+    ./bank.sh                                     # the sounds of firmware/sounds.txt: bank/sounds.bank
+    ./bank.sh cloudbeer/fractal-pad --send        # only this one, and into the connected FM-1 (the sound stops meanwhile)
+    uv run tests/compare.py ../muser-yinse cloudbeer/restless-bass       # the engine against muser
+    cc -std=c99 -fsanitize=address,undefined -Iengine tests/bank.c -o bank/test && bank/test bank/sounds.bank
 
-Needs Docker, JieLi's Linux toolchain (`third_party/fm1-base/tools/get_toolchain.sh`) and three files of the AC79 SDK
+`tests/bank_sim.py` says how to run the firmware in the simulator. The firmware needs Docker, JieLi's Linux toolchain (`third_party/fm1-base/tools/get_toolchain.sh`) and three files of the AC79 SDK
 (`third_party/fm1-base/bsp/tools/get_sdk.sh`). When gcr.io is out of reach, set `JIELI_DOCKER_IMAGE` to the same image on a mirror,
 by the digest in fm1-base's `tools/toolchain.lock`.
 
@@ -38,5 +40,9 @@ has both, at 0 if it does not ask for them), OCT- / OCT+ move the keys, MASTER i
 notes, pitch bend (2 semitones), modulation wheel, channel pressure, CC 94 (delay) and CC 91 (reverb). CC 119 asks for the load: the answer is CC 119 (CPU, %)
 and CC 118 (audio blocks that came too late since power-on).
 
-The app has room for about 568 KB. Wavetables take most of it (31 KB a frame) and sounds share them: with its table there
-already, one more sound is about 1 KB.
+## Where things are
+
+The app has room for 568 KB: the engine, and the 4 wavetables most sounds use (`firmware/tables.txt`). The bank has 276 KB of its
+own (flash 0x97000 to 0xDC000): the sounds, half a KB each, and any other wavetable they need, 31 KB a frame. A firmware update
+leaves the bank alone. A bank only opens in an engine with the same structs and the wavetables it counts on; else, or after a
+transfer cut short, the screen says NO SOUNDS until a bank is sent.

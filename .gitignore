@@ -1,7 +1,8 @@
 /third_party/
 /firmware/build/
 /firmware/web/
-/firmware/patch.h
-/firmware/patch.tmp
+/firmware/tables.h
+/firmware/tables.tmp
+/bank/
 __pycache__/
 .DS_Store

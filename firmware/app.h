@@ -10,6 +10,16 @@
 
 enum { OBJ_PANEL, OBJ_NOBJ };    /* the panel calibration is the platform's; the app saves nothing yet */
 #define APP_STORE_MAP {0xDC000u}
+#define APP_BANK_BYTES 0x45000u  /* the sound bank: 0x97000 up to the store */
+
+#define APP_FILES
+int app_file(uint32_t i, plat_file_info_t *f);
+int app_file_read(uint32_t i, uint32_t off, uint8_t *dst, uint32_t n);
+int app_file_begin(uint32_t i, uint32_t size);
+int app_file_write(uint32_t i, uint32_t off, const uint8_t *src, uint32_t n);
+int app_file_commit(uint32_t i, uint32_t size, uint32_t crc);
+int app_file_delete(uint32_t i);
+int app_file_busy(void);
 
 void app_init(void);
 void app_render(int32_t *lr, uint32_t n, uint32_t master_q12);

@@ -3,9 +3,11 @@
 # requires-python = ">=3.11"
 # dependencies = ["numpy"]
 # ///
-"""Turn muser synth sounds into C tables for engine/msynth.c: PATCHES[], in the order given; wavetables they share go in once.
+"""Turn muser synth sounds into C tables for engine/msynth.c: PATCHES[], in the order given, and TABLES[], the wavetables
+they share.
 
-    uv run tools/yinse2c.py YINSE_ROOT cloudbeer/restless-bass ... > firmware/patch.h      (or the path of a .yinse.json)
+    uv run tools/yinse2c.py YINSE_ROOT cloudbeer/restless-bass ... > patch.h      (or the path of a .yinse.json)
+    uv run tools/yinse2c.py YINSE_ROOT --tables cloudbeer/basic ... > firmware/tables.h      only wavetables
 
 owner/name=4 allows that sound 4 voices at most (for one too heavy for 6: tests/load.py); VOICES=3 in the environment does so for all. Anything the engine does not play is an error, never left out quietly.
 """
@@ -15,6 +17,7 @@ import os
 import re
 import sys
 import wave
+import zlib
 from pathlib import Path
 
 import numpy as np
@@ -266,8 +269,8 @@ def convert(root, sound, tables):
         t = tables[spec][0]
         rows = seats(u, o["pan"])
         stereo |= any(abs(left - right) > 1e-9 for _, left, right in rows)
-        oscs.append(([f"&{t}", o["position"], o["level"], 12 * o["octave"] + o["semi"] + o["fine"] / 100, u["detune"],
-                      o["phase"] % 1, o["random_phase"], u["voices"]], o, braces(*(braces(*map(float, r)) for r in rows))))
+        oscs.append(([o["position"], o["level"], 12 * o["octave"] + o["semi"] + o["fine"] / 100, u["detune"],
+                      o["phase"] % 1, o["random_phase"], u["voices"]], o, t, braces(*(braces(*map(float, r)) for r in rows))))
     needed = {frm for frm, wired, *_ in wires if wired}
     order = []
     while len(order) < len(oscs):                    # one that modulates goes before the one it does that to
@@ -275,12 +278,12 @@ def convert(root, sound, tables):
         if not ready:
             die("osc: they modulate each other in a circle")
         order.append(ready[0])
-    for i, (first, o, rows) in enumerate(oscs):
+    for i, (first, o, t, rows) in enumerate(oscs):
         frm, wired, warp, amount = wires[i]
         other = p["osc"][frm]
         ratio = 2 ** (other.get("octave", 0.0) - o["octave"] + (other.get("semi", 0.0) - o["semi"]) / 12)
         oscs[i] = braces(*first, bool(wired or warp or i in needed), bool(wired or i in needed), frm, i in needed, bool(o["sync"]), warp,
-                         float(o["fm"]), float(o["ring"]), float(o["am"]), amount, ratio, f"{c}_seat_{i}")
+                         float(o["fm"]), float(o["ring"]), float(o["am"]), amount, ratio, f"&{t}", f"{c}_seat_{i}")
         out.append(f"static const ms_seat {c}_seat_{i}[] = {rows};")
     out.append(f"static const ms_osc {c}_osc[] = {{{', '.join(oscs) or '{0}'}}};")
 
@@ -371,7 +374,14 @@ def convert(root, sound, tables):
 if __name__ == "__main__":
     if len(sys.argv) < 3:
         sys.exit(__doc__)
-    tables = {}
-    parts = [convert(Path(sys.argv[1]), sound, tables) for sound in sys.argv[2:]]
+    tables, parts = {}, []
+    if sys.argv[2] == "--tables":
+        for i, name in enumerate(sys.argv[3:]):
+            tables[name] = f"own_{i}", table_c(f"own_{i}", read_table(Path(sys.argv[1]), f"yinse:wavetable/{name}"))
+    else:
+        parts = [convert(Path(sys.argv[1]), sound, tables) for sound in sys.argv[2:]]
     print("/* by tools/yinse2c.py: do not edit */", "#pragma once", '#include "msynth.h"', *(code for _, code in tables.values()),
-          *(before for before, _ in parts), "static const ms_patch PATCHES[] = {\n" + ",\n".join(patch for _, patch in parts) + "};", sep="\n")
+          "static const ms_named TABLES[] = {" + ", ".join(f"{{{zlib.crc32(code.replace(t, 'T').encode()):#x}u, &{t}}}" for t, code in tables.values()) + "};",
+          *(before for before, _ in parts), sep="\n")
+    if parts:
+        print("static const ms_patch PATCHES[] = {\n" + ",\n".join(patch for _, patch in parts) + "};")

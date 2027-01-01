@@ -1,11 +1,16 @@
-/* muser on the FM-1: the keys and MIDI play the sounds in patch.h; PRESET picks one, K1..K4 turn its macros,
+/* muser on the FM-1: the keys and MIDI play the sounds of the bank in the data area (bank.sh makes it, a computer sends it); PRESET picks one, K1..K4 turn its macros,
  * ALGO its delay, SELECT its reverb, OCT-/OCT+ move the keys */
-#include "msynth.h"
-#include "patch.h"
+#include "msbank.h"
+#include "tables.h"                          /* TABLES[]: the wavetables in the firmware */
 
 static msynth synth;
 static msfx fx PLAT_POOL;
-#define NSOUNDS ((int32_t)(sizeof PATCHES / sizeof PATCHES[0]))
+static const plat_file_t BANK = {0x97000u, 0x97000u, APP_BANK_BYTES};      /* one copy: two would halve the room */
+#define N_TABLES (sizeof TABLES / sizeof TABLES[0])
+static const ms_patch NONE = {.name = "NO SOUNDS", .macro_name = {"", "", "", ""}};
+static const uint8_t *bank;
+static ms_loaded loaded;
+static volatile int32_t nsounds;             /* 0: no bank, or a new one on its way; the audio interrupt then touches neither synth nor flash */
 static volatile int32_t sound, next;        /* the one playing, the one asked for: the audio interrupt changes over */
 static uint32_t fx_at[2];                    /* where the delay and the reverb are in the chain (the converter sees to both) */
 
@@ -43,8 +48,10 @@ static void silence(void)
 }
 static void load(int32_t n)
 {
-    const ms_patch *p = &PATCHES[n];
+    const ms_patch *p = &NONE;
     uint32_t i;
+    if (n < nsounds)
+        ms_bank_load(bank, (uint32_t)n, TABLES, N_TABLES, &loaded), p = &loaded.p;
     ms_init(&synth, p);
     msfx_init(&fx, p->fx, p->n_fx);
     for (i = p->n_fx; i--;)
@@ -61,7 +68,7 @@ static void midi_in(void)
         uint32_t st = (pkt >> 8) & 0xF0u, a = (pkt >> 16) & 0x7Fu, b = (pkt >> 24) & 0x7Fu;
         if (st == 0x90u || st == 0x80u)
             note(a, st == 0x90u ? b : 0);
-        else if (st == 0xC0u && (int32_t)a < NSOUNDS)
+        else if (st == 0xC0u && (int32_t)a < nsounds)
             load(next = (int32_t)a);
         else if (st == 0xE0u)
             synth.bend = ((float)(int32_t)(b << 7 | a) - 8192.0f) * (2.0f / 8192.0f);
@@ -95,6 +102,15 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     static float buf[2 * APP_BLOCK], gain;
     float loud = (float)master_q12 * (8388607.0f / 4096.0f);
     uint32_t i;
+    if (!nsounds) {
+        uint32_t pkt;
+        int port;
+        while (plat_midi_in(&pkt, &port))
+            ;
+        ring_out = ring_in;
+        memset(lr, 0, 2u * n * sizeof *lr);
+        return;
+    }
     if (quiet) {
         quiet = 0;
         silence();
@@ -134,14 +150,35 @@ static void to_range(void)                   /* the keys start in the middle of 
 {
     int32_t off;
     ui.sound = sound;
-    off = (PATCHES[ui.sound].low + PATCHES[ui.sound].high) / 2 - 66;
+    off = (synth.p->low + synth.p->high) / 2 - 66;
     ui.octave = (int8_t)clamp((off + (off < 0 ? -6 : 6)) / 12, -3, 2);
     ui.peak = 0;
 }
-void app_init(void)
+static void bank_open(void)
 {
+    int bytes = plat_file_size(&BANK);
+    uint32_t n;
+    bank = plat_file_data(&BANK);
+    n = bytes > 0 ? ms_bank_sounds(bank, (uint32_t)bytes, TABLES, N_TABLES) : 0;
+    next = 0;
+    if (n) {                                 /* the first sound in place before the interrupt may play it */
+        ms_bank_load(bank, 0, TABLES, N_TABLES, &loaded);
+        ms_init(&synth, &loaded.p);
+        msfx_init(&fx, loaded.p.fx, loaded.p.n_fx);
+        nsounds = (int32_t)n;
+    }
     load(0);
     to_range();
+}
+static void bank_close(void)                 /* nothing may read the bank while the flash changes */
+{
+    nsounds = 0;
+    load(0);
+    last_note = 0;
+}
+void app_init(void)
+{
+    bank_open();
     plat_cpu2_set(1);                        /* render() asks whether it runs */
 }
 
@@ -197,8 +234,8 @@ static void input(void)
     }
     if (ui.sound != sound)
         to_range();
-    if ((e = plat_enc(EN_PRESET)))
-        next = ((next + e) % NSOUNDS + NSOUNDS) % NSOUNDS;
+    if ((e = plat_enc(EN_PRESET)) && nsounds)
+        next = ((next + e) % nsounds + nsounds) % nsounds;
     for (k = 0; k < synth.p->n_macro; k++)
         if ((e = plat_enc(EN_K1 + (int)k))) {
             int32_t at = (int32_t)(synth.macro[k] * 100.0f + 0.5f) + 2 * e;
@@ -225,7 +262,10 @@ static void draw(void)
     char t[40], *d;
     uint32_t i;
     cv_begin(240, 60, C_BLACK);
-    put_int(put(put_int(t, sound + 1), " / "), NSOUNDS);
+    if (nsounds)
+        put_int(put(put_int(t, sound + 1), " / "), nsounds);
+    else
+        put(t, "SEND A BANK (BANK.SH)");
     cv_text(10, 6, &FONT_XS, t, C_HI);
     cv_text(10, 26, &FONT_B, synth.p->name, C_WHITE);
     if (last_note) {
@@ -282,6 +322,38 @@ void app_frame(void)
     }
 }
 
+/* ---- the bank as a file for the computer (third_party/fm1-base/tools/fm1_companion.py put sounds.bank) ---- */
+int app_file(uint32_t i, plat_file_info_t *f)
+{
+    int n = plat_file_size(&BANK);
+    if (i)
+        return -1;
+    f->name = "sounds.bank";
+    f->kind = PLAT_FK_BANK;
+    f->flags = PLAT_FF_READ | PLAT_FF_WRITE;
+    f->size = n < 0 ? 0u : (uint32_t)n;
+    f->room = APP_BANK_BYTES - PLAT_FILE_HEAD;
+    return 0;
+}
+int app_file_read(uint32_t i, uint32_t off, uint8_t *dst, uint32_t n) { return i ? -1 : plat_file_read(&BANK, off, dst, n); }
+int app_file_begin(uint32_t i, uint32_t size)
+{
+    if (i)
+        return -1;
+    bank_close();
+    return plat_file_begin(&BANK, size);
+}
+int app_file_write(uint32_t i, uint32_t off, const uint8_t *src, uint32_t n) { return i ? -1 : plat_file_write(&BANK, off, src, n); }
+int app_file_commit(uint32_t i, uint32_t size, uint32_t crc)
+{
+    int rc = i ? -1 : plat_file_commit(&BANK, size, crc);
+    if (!rc)
+        bank_open();
+    return rc;
+}
+int app_file_delete(uint32_t i) { (void)i; return -1; }
+int app_file_busy(void) { return 0; }        /* a new bank stops the sound itself */
+
 #ifdef PLAT_HOST
 int app_expect(const char *what, int *got)
 {
@@ -293,6 +365,8 @@ int app_expect(const char *what, int *got)
         *got = ui.octave;
     else if (!strcmp(what, "macro1"))
         *got = (int)(synth.macro[0] * 100.0f + 0.5f);
+    else if (!strcmp(what, "sounds"))
+        *got = nsounds;
     else if (!strcmp(what, "sound"))
         *got = sound;
     else if (!strcmp(what, "delay"))

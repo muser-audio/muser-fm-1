@@ -29,14 +29,15 @@ typedef struct {                 /* one rung of the mip-map: frames of 1 << bits
     const int16_t *data;
 } ms_level;
 typedef struct { uint8_t frames, levels; float scale; const ms_level *level; } ms_table;
+typedef struct { uint32_t id; const ms_table *table; } ms_named;       /* id: a CRC of what is in it */
 typedef struct { float offset, left, right; } ms_seat;
-typedef struct {
-    const ms_table *table;
+typedef struct {                 /* here, in ms_lfo and in ms_patch: pointers last, the rest goes into a bank as it is (msbank.c) */
     float position, level, semis, detune, phase, random_phase;
     uint8_t unison;
     uint8_t cross;               /* warped, or has to do with another oscillator: rendered by cross(), not wave() */
     uint8_t wired, from, needed, sync, warp;         /* wired: modulated by another or modulating one; from: the one that modulates it; needed: it modulates one itself */
     float fm, ring, am, warp_amount, ratio;          /* fm in turns; ratio: the pitch of `from` over its own */
+    const ms_table *table;
     const ms_seat *seat;         /* one for each unison voice */
 } ms_osc;
 typedef struct { float attack, hold, decay, sustain, release, curve; } ms_env;
@@ -48,20 +49,20 @@ typedef struct {
 } ms_lfo;
 typedef struct { uint8_t source, via, target; float amount; } ms_mod;
 typedef struct {
-    const char *name;
-    const char *macro_name[MS_MACRO];
     float macro[MS_MACRO];
     uint8_t n_osc, n_env, n_lfo, n_mod, n_macro, n_fx, voices, mono, legato, stereo, low, high, filter;
     uint8_t order[MS_OSC];       /* which oscillator first: one that modulates before the one it does that to */
-    const ms_osc *osc;
     float sub_level, sub_semis, noise_level;
     uint8_t pink;
     float cutoff, resonance, drive, keytrack;
     ms_env env[MS_ENV];
+    float glide, gain, velocity, pitch_bend;
+    const char *name;
+    const char *macro_name[MS_MACRO];
+    const ms_osc *osc;
     const ms_lfo *lfo;
     const ms_mod *mod;
     const ms_fx *fx;
-    float glide, gain, velocity, pitch_bend;
 } ms_patch;
 
 typedef struct { uint8_t stage, before; float level, t, from, before_t; } ms_env_state;
