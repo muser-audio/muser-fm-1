@@ -1,6 +1,8 @@
 # muser-fm1
 
-muser's wavetable synth on the M-VAVE FM-1: sounds from [muser-yinse](https://github.com/muser-audio/muser-yinse), 56 in one bank (`firmware/sounds.txt`). The scripts expect it beside this repository (or `YINSE_ROOT`).
+muser's synth on the M-VAVE FM-1, with a library of sounds that keeps growing: each is an instrument and its picture, plugged in and out from a web page.
+The library has no limit; the FM-1 holds what you pick from it, up to 128 sounds in 276 KB (1 to 2 KB each, more if it brings a wavetable or partials of its own).
+The sounds come from [muser-yinse](https://github.com/muser-audio/muser-yinse); the scripts expect it beside this repository (or `YINSE_ROOT`).
 The firmware is the engine; the sounds are a file beside it in the flash, replaced over USB without touching the firmware.
 
 - `engine/`: the synth in C (single precision, no heap, no libm), after `muser-engine/src/yinse_synth.rs`
@@ -31,7 +33,7 @@ by the digest in fm1-base's `tools/toolchain.lock`.
     python3 tools/serve.py                        # http://127.0.0.1:8791, on this computer only; --sim: with the simulator for an FM-1
     ./bank.sh && bun test ./tests/bank.test.js
 
-Its library is `firmware/sounds.txt` (also the starter set) and `firmware/library.txt`. A sound
+Its library is `firmware/sounds.txt` (also the starter set) and `firmware/library.txt`: a new sound is a line there, and needs no new engine if this one can play it. A sound
 without a picture has a figure made from its name.
 
 ## Install, and leave again
@@ -53,7 +55,7 @@ a sound without one has the bars. `tools/show.c` makes a film of one on the comp
 and pink noise, the clean filters (`lp12` `lp24` `hp12` `hp24` `bp12` `notch`) with drive, 3 envelopes, 6 LFOs (`chaos` and drawn
 ones too), the modulation matrix, 4 macros, glide and legato, delay, reverb, chorus, a send to an aux reverb, up to 6 voices.
 Not yet: several layers, body, join, drift, samples, the other warps and filters, `wander` and `step` LFOs, arpeggiator,
-the other effects. Beats are turned into seconds at 120 BPM. 61 of muser-yinse's 129 synth sounds convert.
+the other effects. Beats are turned into seconds at 120 BPM.
 
 It also plays measured instruments (`muser-yinse-modal`: up to 40 partials a note that fade one by one, and noise in octave bands; `engine/msmodal.h`):
 `strike/grand-piano` is a Yamaha C5 in 30 pitches and 3 velocities, 13 KB and no samples. Its macros are TONE, LENGTH, HAMMER (the noise of it) and
@@ -97,6 +99,6 @@ and CC 118 (audio blocks that came too late since power-on).
 ## Where things are
 
 The app has room for 568 KB, 9 of them free: the engine, and the 4 wavetables most sounds use (`firmware/tables.txt`). The bank has 276 KB of its
-own (flash 0x97000 to 0xDC000): the sounds, half a KB each (the piano 13), and any other wavetable they need, 31 KB a frame. A firmware update
+own (flash 0x97000 to 0xDC000): the sounds, 1 to 2 KB each with their pictures (the piano 13 more), and any other wavetable they need, 31 KB a frame. A firmware update
 leaves the bank alone. A bank only opens in an engine with the same structs and the wavetables it counts on; else, or after a
 transfer cut short, the screen says NO SOUNDS until a bank is sent.
