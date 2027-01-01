@@ -44,6 +44,7 @@ int main(int n, char **arg)
     for (i = 0; i < sizeof PATCHES / sizeof *PATCHES; i++) {
         ms_bank_load(bank, i, OWN, N_OWN, &l);
         assert(!strcmp(l.p.name, PATCHES[i].name));
+        assert(!strcmp(l.p.id, PATCHES[i].id));
         for (k = 0; k < l.p.n_macro; k++)
             assert(!strcmp(l.p.macro_name[k], PATCHES[i].macro_name[k]));
         play(&PATCHES[i], a);

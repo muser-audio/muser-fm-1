@@ -57,7 +57,7 @@ typedef struct {
     float cutoff, resonance, drive, keytrack;
     ms_env env[MS_ENV];
     float glide, gain, velocity, pitch_bend;
-    const char *name;
+    const char *name, *id;       /* id: owner/name */
     const char *macro_name[MS_MACRO];
     const ms_osc *osc;
     const ms_lfo *lfo;

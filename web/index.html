@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23f27848'/%3E%3Cpath d='M3 12V5h10v7h-2V8h-2v4H7V8H5v4z' fill='%2317130f'/%3E%3C/svg%3E">
+<title>muser FM-1</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>muser <b>FM-1</b></h1>
+  <p data-t="lead"></p>
+  <button id="lang" class="quiet" type="button"></button>
+</header>
+<main>
+  <section id="shelf" aria-labelledby="shelf-h">
+    <div class="bar">
+      <h2 id="shelf-h" data-t="shelf"></h2>
+      <div id="kinds" role="group"></div>
+      <input id="find" type="search" autocomplete="off">
+    </div>
+    <ul id="library"></ul>
+  </section>
+  <section id="machine" aria-labelledby="machine-h">
+    <div id="screen">
+      <div class="row"><h2 id="machine-h" data-t="machine"></h2><span id="lamp"></span></div>
+      <p id="status" role="status"></p>
+      <p id="alert" role="alert"></p>
+      <progress id="progress" max="100" hidden></progress>
+      <div id="actions">
+        <button id="connect" type="button" data-t="connect"></button>
+        <button id="install" type="button" data-t="install" hidden></button>
+      </div>
+    </div>
+    <div id="memory">
+      <div id="blocks" aria-hidden="true"></div>
+      <p id="room"></p>
+    </div>
+    <div class="bar">
+      <h3 id="count"></h3>
+      <button id="starter" class="quiet" type="button" data-t="starter"></button>
+      <button id="clear" class="quiet" type="button" data-t="clear"></button>
+    </div>
+    <ol id="slots"></ol>
+    <div id="foot">
+      <button id="sync" type="button" disabled></button>
+      <p id="change"></p>
+    </div>
+  </section>
+</main>
+<footer>
+  <p data-t="risk"></p>
+  <p><a href="https://thefirmwarehub.com/#official" target="_blank" rel="noopener" data-t="stock"></a> · <button id="again" class="link" type="button" data-t="again"></button> · <span data-t="credit"></span></p>
+</footer>
+<dialog id="confirm" aria-labelledby="confirm-h">
+  <form method="dialog">
+    <h2 id="confirm-h" data-t="confirmH"></h2>
+    <p data-t="confirm1"></p>
+    <p data-t="confirm2"></p>
+    <div class="row"><button value="no" class="quiet" data-t="cancel"></button><button value="go" data-t="install"></button></div>
+  </form>
+</dialog>
+<script type="module" src="main.js"></script>
+</body>
+</html>

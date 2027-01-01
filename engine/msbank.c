@@ -25,14 +25,15 @@ static const bank_table *find(const uint8_t *bank, uint32_t id)
 void ms_bank_load(const uint8_t *bank, uint32_t sound, const ms_named *own, uint32_t n_own, ms_loaded *to)
 {
     const uint8_t *at = bank + offsets(bank)[sound];
-    const bank_text *text = (const void *)at;
+    const bank_sound *s = (const void *)at;
     ms_patch *p = &to->p;
     uint32_t i, k;
-    __builtin_memcpy(p, at += sizeof *text, PATCH_BYTES);
+    __builtin_memcpy(p, at += sizeof *s, PATCH_BYTES);
     at += PATCH_BYTES;
-    p->name = text->name;
+    p->name = s->name;
+    p->id = s->id;
     for (i = 0; i < MS_MACRO; i++)
-        p->macro_name[i] = text->macro_name[i];
+        p->macro_name[i] = s->macro_name[i];
     p->osc = to->osc;
     p->lfo = to->lfo;
     p->mod = (const void *)at;
@@ -41,18 +42,17 @@ void ms_bank_load(const uint8_t *bank, uint32_t sound, const ms_named *own, uint
     at += p->n_fx * sizeof(ms_fx);
     for (i = 0; i < p->n_osc; i++) {
         ms_osc *o = &to->osc[i];
-        uint32_t id = *(const uint32_t *)(const void *)at;
-        __builtin_memcpy(o, at + 4, OSC_BYTES);
-        at += 4 + OSC_BYTES;
+        __builtin_memcpy(o, at, OSC_BYTES);
+        at += OSC_BYTES;
         o->seat = (const void *)at;
         at += o->unison * sizeof(ms_seat);
-        if (!(o->table = find_own(id, own, n_own))) {
-            const bank_table *t = find(bank, id);
+        if (!(o->table = find_own(s->table[i], own, n_own))) {
+            const bank_table *t = find(bank, s->table[i]);
             const bank_level *l = (const void *)(t + 1);
             for (k = 0; k < t->levels; k++) {
                 to->level[i][k].harmonics = (uint16_t)l[k].harmonics;
                 to->level[i][k].bits = (uint8_t)l[k].bits;
-                to->level[i][k].data = (const void *)(bank + l[k].at);
+                to->level[i][k].data = (const void *)((const uint8_t *)t + l[k].at);
             }
             to->table[i].frames = (uint8_t)t->frames;
             to->table[i].levels = (uint8_t)t->levels;
@@ -81,17 +81,14 @@ uint32_t ms_bank_sounds(const uint8_t *bank, uint32_t bytes, const ms_named *own
         if (((const bank_table *)(const void *)(bank + offsets(bank)[h->n_sounds + i]))->levels > MS_LEVELS)
             return 0;
     for (i = 0; i < h->n_sounds; i++) {
-        const uint8_t *at = bank + offsets(bank)[i] + sizeof(bank_text);
+        const bank_sound *s = (const void *)(bank + offsets(bank)[i]);
+        const uint8_t *at = (const void *)(s + 1);
         uint8_t n_osc = at[offsetof(ms_patch, n_osc)];
         if (n_osc > MS_OSC || at[offsetof(ms_patch, n_lfo)] > MS_LFO || at[offsetof(ms_patch, n_fx)] > MS_FX)
             return 0;
-        at += PATCH_BYTES + at[offsetof(ms_patch, n_mod)] * sizeof(ms_mod) + at[offsetof(ms_patch, n_fx)] * sizeof(ms_fx);
-        for (k = 0; k < n_osc; k++) {
-            uint32_t id = *(const uint32_t *)(const void *)at;
-            if (!find_own(id, own, n_own) && !find(bank, id))
+        for (k = 0; k < n_osc; k++)
+            if (!find_own(s->table[k], own, n_own) && !find(bank, s->table[k]))
                 return 0;
-            at += 4 + OSC_BYTES + at[4 + offsetof(ms_osc, unison)] * sizeof(ms_seat);
-        }
     }
     return h->n_sounds;
 }

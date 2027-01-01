@@ -39,7 +39,7 @@ cloudbeer/pure-chord
 cloudbeer/dark-drone=5
 cloudbeer/bottle-choir
 cloudbeer/trance-gate
-cloudbeer/evolving-pad
+cloudbeer/evolving-pad=3
 # basses
 cloudbeer/restless-bass
 cloudbeer/rubber-bass

@@ -1,0 +1,4 @@
+# the page's library (tools/site.py): the sounds of sounds.txt, and these, which do not fit into one bank with all of those
+cloudbeer/fractal-pad=4
+cloudbeer/prime-organ
+cloudbeer/wobble-bass

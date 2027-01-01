@@ -20,6 +20,18 @@ The firmware is the engine; the sounds are a file beside it in the flash, replac
 (`third_party/fm1-base/bsp/tools/get_sdk.sh`). When gcr.io is out of reach, set `JIELI_DOCKER_IMAGE` to the same image on a mirror,
 by the digest in fm1-base's `tools/toolchain.lock`.
 
+## The page
+
+A page installs the engine and manages the sounds: connect the FM-1 over USB, plug sounds in and out, sync. It needs Chrome or Edge
+(Web MIDI). It reads the bank in the FM-1, builds the new one from the library's pieces (`web/bank.js`) and writes it whole, in 8 seconds.
+
+    ./build.sh && uv run tools/site.py            # site/: plain files, any https host can serve them
+    python3 tools/serve.py                        # http://127.0.0.1:8791, on this computer only; --sim: with the simulator for an FM-1
+    ./bank.sh && bun test ./tests/bank.test.js
+
+Its library is `firmware/sounds.txt` (also the starter set) and `firmware/library.txt`. `bank_sound.art` in the bank's format is
+kept for each sound's pictures; nothing draws them yet, and the page shows a figure made from the name.
+
 ## What the engine plays
 
 4 wavetable oscillators (unison up to 7; FM, ring, AM and sync between them; the `sync` and `squeeze` warps), sine sub, white

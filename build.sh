@@ -10,5 +10,7 @@ REV=30ec73719322a81822e74907e08712e9a22a92f3
 [ "$(git -C $BASE rev-parse HEAD)" = $REV ] || git -C $BASE checkout -q --recurse-submodules $REV
 export JIELI_TOOLCHAIN="${JIELI_TOOLCHAIN:-$HOME/.jieli/jieli-linux-toolchains-20260730.1}" AC79_SDK="${AC79_SDK:-$HOME/.jieli/ac79-sdk}"
 uv run -q tools/yinse2c.py "${YINSE_ROOT:-../muser-yinse}" --tables $(grep -v '^#' firmware/tables.txt) > firmware/tables.tmp
-mv firmware/tables.tmp firmware/tables.h
+grep TABLES_TAG firmware/tables.tmp > firmware/tables_tag.h
+grep -v TABLES_TAG firmware/tables.tmp > firmware/tables.h
+rm firmware/tables.tmp
 exec uv run -q --no-project --with pillow python $BASE/tools/build.py firmware "$@"

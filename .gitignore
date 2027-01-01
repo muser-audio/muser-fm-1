@@ -3,6 +3,8 @@
 /firmware/web/
 /firmware/tables.h
 /firmware/tables.tmp
+/firmware/tables_tag.h
+/site/
 /bank/
 __pycache__/
 .DS_Store

@@ -352,7 +352,7 @@ def convert(root, sound, tables):
     fx = effects(p["effects"], aux, send)
     out.append(f"static const ms_fx {c}_fx[] = {{{', '.join(fx)}}};")
     fields = {
-        "name": json.dumps(name.upper().replace("-", " ")),
+        "name": json.dumps(name.upper().replace("-", " ")), "id": json.dumps(sound if "/" in sound and not sound.endswith(".json") else f"local/{name}"),
         "macro_name": braces(*(json.dumps(n.upper()) for n in names or [""])),
         "macro": braces(*(float(m["value"]) for m in macros or [{"value": 0}])),
         "n_osc": len(oscs), "n_env": 3, "n_lfo": len(lfos), "n_mod": len(mods), "n_macro": len(macros), "n_fx": len(fx),
@@ -383,5 +383,7 @@ if __name__ == "__main__":
     print("/* by tools/yinse2c.py: do not edit */", "#pragma once", '#include "msynth.h"', *(code for _, code in tables.values()),
           "static const ms_named TABLES[] = {" + ", ".join(f"{{{zlib.crc32(code.replace(t, 'T').encode()):#x}u, &{t}}}" for t, code in tables.values()) + "};",
           *(before for before, _ in parts), sep="\n")
-    if parts:
+    if not parts:
+        print(f'#define TABLES_TAG "{zlib.crc32("".join(code for _, code in tables.values()).encode()):08x}"')
+    else:
         print("static const ms_patch PATCHES[] = {\n" + ",\n".join(patch for _, patch in parts) + "};")
