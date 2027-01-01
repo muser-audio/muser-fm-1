@@ -6,20 +6,22 @@
 
 #define MS_RATE 44100.0f
 #define MS_VOICES 6
-#define MS_OSC 3
+#define MS_OSC 4
 #define MS_UNISON 7
 #define MS_ENV 3
-#define MS_LFO 2
+#define MS_LFO 6
 #define MS_MACRO 4
 #define MS_BLOCK 256             /* output samples rendered at once, at most */
 #define MS_CHUNK 8               /* output samples per control step (16 oversampled, as in muser) */
 
 enum { MS_F_OFF, MS_F_LP12, MS_F_LP24, MS_F_HP12, MS_F_HP24, MS_F_BP12, MS_F_NOTCH };
-enum { MS_L_SINE, MS_L_TRIANGLE, MS_L_SAW_UP, MS_L_SAW_DOWN, MS_L_SQUARE, MS_L_CHAOS };
+enum { MS_L_SINE, MS_L_TRIANGLE, MS_L_SAW_UP, MS_L_SAW_DOWN, MS_L_SQUARE, MS_L_CHAOS, MS_L_DRAWN };
+enum { MS_W_OFF, MS_W_SYNC, MS_W_SQUEEZE };
 enum { MS_S_ONE, MS_S_ENV, MS_S_LFO = MS_S_ENV + MS_ENV, MS_S_MACRO = MS_S_LFO + MS_LFO,
        MS_S_VELOCITY = MS_S_MACRO + MS_MACRO, MS_S_KEY, MS_S_WHEEL, MS_S_BEND, MS_S_PRESSURE, MS_S_RANDOM, MS_S_END };
 enum { MS_T_POS, MS_T_LEVEL = MS_T_POS + MS_OSC, MS_T_PITCH = MS_T_LEVEL + MS_OSC, MS_T_DETUNE = MS_T_PITCH + MS_OSC,
-       MS_T_ALL = MS_T_DETUNE + MS_OSC, MS_T_CUTOFF, MS_T_RES, MS_T_SUB, MS_T_NOISE, MS_T_AMP, MS_T_END };
+       MS_T_FM = MS_T_DETUNE + MS_OSC, MS_T_WARP = MS_T_FM + MS_OSC, MS_T_RING = MS_T_WARP + MS_OSC,
+       MS_T_ALL = MS_T_RING + MS_OSC, MS_T_CUTOFF, MS_T_RES, MS_T_SUB, MS_T_NOISE, MS_T_AMP, MS_T_END };
 
 typedef struct {                 /* one rung of the mip-map: frames of 1 << bits samples, with the first one again after them */
     uint16_t harmonics;
@@ -32,13 +34,17 @@ typedef struct {
     const ms_table *table;
     float position, level, semis, detune, phase, random_phase;
     uint8_t unison;
+    uint8_t cross;               /* warped, or has to do with another oscillator: rendered by cross(), not wave() */
+    uint8_t from, needed, sync, warp;                /* from: the one that modulates it; needed: it modulates one itself */
+    float fm, ring, am, warp_amount, ratio;          /* fm in turns; ratio: the pitch of `from` over its own */
     ms_seat seat[MS_UNISON];
 } ms_osc;
 typedef struct { float attack, hold, decay, sustain, release, curve; } ms_env;
 typedef struct {
-    uint8_t shape, retrigger, bipolar;
+    uint8_t shape, retrigger, bipolar, once, points;
     float rate, delay, rise, phase;
     float chaos[4];              /* where the chaotic path starts: x, y, z, and how far to the next point */
+    const float (*point)[2];     /* drawn: x, y from 0 to 1, straight lines between */
 } ms_lfo;
 typedef struct { uint8_t source, via, target; float amount; } ms_mod;
 typedef struct {
@@ -46,8 +52,10 @@ typedef struct {
     const char *macro_name[MS_MACRO];
     float macro[MS_MACRO];
     uint8_t n_osc, n_env, n_lfo, n_mod, n_macro, n_fx, voices, mono, legato, stereo, low, high, filter;
+    uint8_t order[MS_OSC];       /* which oscillator first: one that modulates before the one it does that to */
     ms_osc osc[MS_OSC];
     float sub_level, sub_semis, noise_level;
+    uint8_t pink;
     float cutoff, resonance, drive, keytrack;
     ms_env env[MS_ENV];
     ms_lfo lfo[MS_LFO];
@@ -66,6 +74,8 @@ typedef struct {
     float inc_at[MS_OSC][MS_UNISON], inc[MS_OSC][MS_UNISON];       /* the step for a pitch, kept while it holds */
     uint32_t phase[MS_OSC][MS_UNISON], sub_phase;
     float svf[2][4];
+    float last[MS_OSC], turned[MS_OSC];              /* cross(): the last sample; how far into a turn it was, -1 no new turn */
+    float pink[3];
 } ms_voice;
 typedef struct {                 /* what moves with time for all voices alike; each core walks its own copy through a block */
     uint32_t rng;

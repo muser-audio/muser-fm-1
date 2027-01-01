@@ -9,7 +9,7 @@
 
 enum { MS_X_DELAY, MS_X_REVERB, MS_X_CHORUS };
 typedef struct {
-    uint8_t type, voices;
+    uint8_t type, voices, send;  /* send: the sound stays as it is, mix is how much of it goes into the effect on the side */
     float mix;
     float time, feedback, tone, ping_pong;           /* delay: seconds, 0..1, Hz (19000 and up: open), 0..1 */
     float decay, damping, size;                      /* reverb: seconds, 0..1, 0..1 */

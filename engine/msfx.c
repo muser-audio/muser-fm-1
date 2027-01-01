@@ -114,9 +114,10 @@ static void reverb(const ms_fx *f, ms_line *line, float *low, const float *gain,
             d[j] = x[j] + b[j] - 0.25f * total[j];
     }
     for (j = 0; j < n; j++) {
+        float dry = f->send ? 1.0f : 1.0f - (mix + step);
         mix += step;
-        lr[2 * j] = lr[2 * j] * (1.0f - mix) + wet[0][j] * mix * 0.35f;
-        lr[2 * j + 1] = lr[2 * j + 1] * (1.0f - mix) + wet[1][j] * mix * 0.35f;
+        lr[2 * j] = lr[2 * j] * dry + wet[0][j] * mix * 0.35f;
+        lr[2 * j + 1] = lr[2 * j + 1] * dry + wet[1][j] * mix * 0.35f;
     }
     for (k = 0; k < 12; k++)
         if ((line[k].at += n) == line[k].len)

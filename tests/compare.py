@@ -5,7 +5,7 @@
 # ///
 """Play the same notes on muser and on the C engine and compare them. Both play the sound without its random start
 phases: two different dice never give the same wave. A sound with white noise is compared twice: without it (1 dB), and
-with it, where the dice alone make up to 8 dB in a band (so that one only catches noise that is missing or far too loud).
+with it, all notes together, where the dice alone make some dB in a band (4 dB: that one only catches noise far off).
 
     uv run tests/compare.py YINSE_ROOT cloudbeer/restless-bass [OUT_DIR]
 """
@@ -28,12 +28,17 @@ def main(root, sound, out, hush=False):
     out = Path(out)
     name = sound.split("/")[1]
     doc = json.loads((Path(root) / "instruments/synth" / sound / f"{name}.yinse.json").read_text())
-    for o in doc.get("osc", []):
+    parts = [doc, *doc.get("layers", [])]
+    for o in (o for part in parts for o in part.get("osc", [])):
         o["random_phase"] = 0.0
-    noisy = bool(doc.get("noise")) and not hush
-    if hush:
-        doc.pop("noise")
-        doc["mod"] = [m for m in doc.get("mod", []) if not m["target"].startswith("noise")]
+    for part in parts:           # the same for what is random from note to note
+        if "mod" in part:
+            part["mod"] = [m for m in part["mod"] if "random" not in (m["source"], m.get("via"))]
+    noisy = any(part.get("noise") for part in parts) and not hush
+    for part in parts if hush else []:
+        part.pop("noise", None)
+        if "mod" in part:
+            part["mod"] = [m for m in part["mod"] if not m["target"].startswith("noise")]
     same = (out / f"{name}.yinse.json").resolve()
     same.write_text(json.dumps(doc))
     (out / "patch.h").write_text(subprocess.run(["uv", "run", "-q", HERE / "tools/yinse2c.py", root, same], check=True, capture_output=True, text=True).stdout)
@@ -60,7 +65,7 @@ def main(root, sound, out, hush=False):
     ref, mine = ref[:n], mine[:n]
     lag = max(range(-64, 65), key=lambda d: np.vdot(ref[1000:n - 1000], mine[1000 + d: n - 1000 + d]))
     print(f"lag {lag} samples, peak {abs(mine).max():.3f}")
-    worst = 0.0
+    worst, whole = 0.0, {}
     edges = [60, 250, 1000, 4000, 12000]
     for k, t, length, _ in NOTES:
         a, b = int(t * SR / 2), int((t + length) * SR / 2)
@@ -72,14 +77,18 @@ def main(root, sound, out, hush=False):
         bands = []
         for lo, hi in zip([20] + edges, edges + [20000]):
             s = (f >= lo) & (f < hi)
+            whole.setdefault(lo, []).append((X[s].sum(), Y[s].sum()))
             if X[s].sum() > X.sum() * 1e-6:          # quieter than -60 dB: not heard
                 bands += list(10 * np.log10(Y[s].sum(0) / X[s].sum(0)))      # left, right
         worst = max(worst, max(map(abs, bands)))
         print(f"key {k}: residual {10 * np.log10(((x - y) ** 2).sum() / (x ** 2).sum()):6.1f} dB, bands", " ".join(f"{d:+.2f}" for d in bands))
     print(f"worst band {worst:.2f} dB")
     if noisy:
+        sums = [np.sum(v, axis=0) for v in whole.values()]
+        worst = max(abs(10 * np.log10(y / x)) for x, y in sums if x > 1e-6 * sum(x for x, _ in sums))
+        print(f"with the noise, all notes together: worst band {worst:.2f} dB")
         print("without the noise:")
-        return main(root, sound, out, True) and worst < 8.0
+        return main(root, sound, out, True) and worst < 4.0
     return worst < 1.0
 
 

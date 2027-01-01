@@ -19,11 +19,12 @@ from pathlib import Path
 
 import numpy as np
 
-MAX = dict(osc=3, unison=7, lfo=2, macros=4, voices=6)
+MAX = dict(osc=4, unison=7, lfo=6, macros=4, voices=6)
 TOP = 511           # harmonics kept in the brightest rung (muser: 1023); 8 samples a period, 4 in the two brightest rungs
 FILTERS = ["off", "lp12", "lp24", "hp12", "hp24", "bp12", "notch"]
 FX_RAM, CHORUS_LEN, TEMPO = 57344, 2048, 120        # engine/msfx.h; beats are turned into seconds here
 SHAPES = ["sine", "triangle", "saw_up", "saw_down", "square", "chaos"]
+WARPS = ["", "sync", "squeeze"]
 INFO = {"format", "version", "name", "zh", "description", "kind", "source", "license"}
 M64 = (1 << 64) - 1
 
@@ -157,9 +158,15 @@ def seats(u, pan):
     return rows
 
 
-def effects(chain):
+def effects(chain, aux, send):
     """the sound's own effects, then a delay and a reverb at 0 if it has none: the knobs for them always do something"""
     out, ram = [], 0
+    if aux:
+        if len(aux) > 1 or aux[0]["type"] != "reverb" or aux[0].get("mix", 0.25) != 1.0:
+            die("aux: only one reverb, with mix 1")
+        if any(e["type"] == "reverb" for e in chain):
+            die("aux: a reverb of its own as well")
+        chain = chain + [{**aux[0], "mix": send, "send": True}]
     own = {e.get("type") for e in chain}
     spare = [{"type": "delay", "time_beats": 0.75, "feedback": 0.35, "mix": 0.0, "tone_hz": 3500, "ping_pong": 1.0},
              {"type": "reverb", "mix": 0.0, "decay_seconds": 2.6, "size": 0.75, "damping": 0.5}]
@@ -169,7 +176,8 @@ def effects(chain):
     for i, e in enumerate(chain):
         at, kind = f"effects[{i}]", e.get("type")
         f = dict.fromkeys(("time", "feedback", "tone", "ping_pong", "decay", "damping", "size", "rate", "depth", "centre", "spread"), 0.0)
-        voices = 1
+        voices, side = 1, e.get("send", False)
+        e = {k: v for k, v in e.items() if k != "send"}
         if kind == "delay":
             e = take(at, e, type="", time_seconds=0.3, feedback=0.35, mix=0.3, time_beats=0.0, tone_hz=20000.0, ping_pong=0.0)
             f.update(time=e["time_beats"] * 60 / TEMPO or e["time_seconds"], feedback=e["feedback"], tone=e["tone_hz"], ping_pong=e["ping_pong"])
@@ -188,7 +196,7 @@ def effects(chain):
             ram += 2 * CHORUS_LEN
         else:
             die(f"{at}: {kind}, the FM-1 engine has delay, reverb and chorus")
-        out.append(braces(f"MS_X_{kind.upper()}", voices, float(e["mix"]), *map(float, f.values())))
+        out.append(braces(f"MS_X_{kind.upper()}", voices, side, float(e["mix"]), *map(float, f.values())))
     if ram > FX_RAM:
         die(f"effects: {ram * 4 // 1024} KB of delay lines, the FM-1 engine has {FX_RAM * 4 // 1024}")
     return out
@@ -203,6 +211,20 @@ def convert(root, sound, tables):
         die(f"{sound!r}: write it as owner/name, or the path of a .yinse.json")
     name = file.name.removesuffix(".yinse.json")
     doc = json.loads(file.read_text())
+    aux, send = doc.pop("aux", None) or [], 0.0
+    if "layers" in doc:          # one layer: the same as none, but for a send to the aux reverb
+        if len(doc["layers"]) > 1:
+            die(f"{name}: {len(doc['layers'])} layers, the FM-1 engine has 1")
+        one = dict(doc.pop("layers")[0])
+        send = one.pop("send", 0.0)
+        level = doc.pop("level_db", 0.0) + one.pop("gain_db", 0.0)
+        if doc.get("effects") and aux:
+            die(f"{name}: effects after the layers and an aux reverb beside them")
+        if one.pop("send_pre", False) and one.get("effects"):
+            die(f"{name}: send_pre before effects")
+        doc = {**one, **doc, "level_db": level, "effects": one.get("effects", []) + (doc.get("effects") or [])}
+        if "level_db" in one:
+            die(f"{name}: level_db in the layer")
     p = take(name, {k: v for k, v in doc.items() if k not in INFO}, range=[0, 127], tables={}, osc=[], sub={}, noise={},
              filter={}, env={}, lfo=[], mod=[], macros=[], voice={}, effects=[], level_db=0.0, velocity=0.8, pitch_bend=1.0)
     for k in ("osc", "lfo", "macros"):
@@ -211,12 +233,22 @@ def convert(root, sound, tables):
     c = "y_" + re.sub(r"\W", "_", name)
     out = []
 
-    oscs, stereo, waves = [], False, 0
+    oscs, stereo, waves, wires = [], False, 0, []
     for i, o in enumerate(p["osc"]):
         at = f"osc[{i}]"
         o = take(at, o, table="", position=0.0, reverse=False, level=0.0, pan=0.0, octave=0.0, semi=0.0, fine=0.0, unison={},
-                 phase=0.0, random_phase=1.0)
+                 phase=0.0, random_phase=1.0, fm=0.0, am=0.0, ring=0.0, sync=False, by=0, warp={})
         only(at, o, reverse=False)
+        warp = take(f"{at}.warp", o["warp"], mode="", amount=0.0)
+        if warp["mode"] not in WARPS:
+            die(f"{at}.warp.mode {warp['mode']!r}: the FM-1 engine has {', '.join(WARPS[1:])}")
+        wired = o["fm"] or o["am"] or o["ring"] or o["sync"] or any(m["target"] in (f"osc{i + 1}.fm", f"osc{i + 1}.ring") for m in p["mod"])
+        frm = o["by"] - 1 if o["by"] else (i + 1) % len(p["osc"])
+        if wired and frm == i and len(p["osc"]) == 1 and not o["by"]:
+            wired = False        # alone: nothing to modulate it
+        if wired and frm == i and o.get("unison", {}).get("voices", 1) > 1:
+            die(f"{at}: modulates itself, with unison")
+        wires.append((frm, bool(wired), WARPS.index(warp["mode"]), float(warp["amount"])))
         u = take(f"{at}.unison", o["unison"], voices=1, detune=0.2, blend=0.75, spread=0.6, jitter=0.0)
         only(f"{at}.unison", u, jitter=0.0)
         if not 1 <= u["voices"] <= MAX["unison"]:
@@ -231,13 +263,27 @@ def convert(root, sound, tables):
         waves += u["voices"]
         rows = seats(u, o["pan"])
         stereo |= any(abs(left - right) > 1e-9 for _, left, right in rows)
-        oscs.append(braces(f"&{t}", o["position"], o["level"], 12 * o["octave"] + o["semi"] + o["fine"] / 100, u["detune"],
-                           o["phase"] % 1, o["random_phase"], u["voices"], braces(*(braces(*map(float, r)) for r in rows))))
+        oscs.append(([f"&{t}", o["position"], o["level"], 12 * o["octave"] + o["semi"] + o["fine"] / 100, u["detune"],
+                      o["phase"] % 1, o["random_phase"], u["voices"]], o, braces(*(braces(*map(float, r)) for r in rows))))
+    needed = {frm for frm, wired, *_ in wires if wired}
+    order = []
+    while len(order) < len(oscs):                    # one that modulates goes before the one it does that to
+        ready = [i for i, (frm, wired, *_) in enumerate(wires) if i not in order and (not wired or frm == i or frm in order)]
+        if not ready:
+            die("osc: they modulate each other in a circle")
+        order.append(ready[0])
+    for i, (first, o, rows) in enumerate(oscs):
+        frm, wired, warp, amount = wires[i]
+        other = p["osc"][frm]
+        ratio = 2 ** (other.get("octave", 0.0) - o["octave"] + (other.get("semi", 0.0) - o["semi"]) / 12)
+        oscs[i] = braces(*first, bool(wired or warp or i in needed), frm, i in needed, bool(o["sync"]), warp,
+                         float(o["fm"]), float(o["ring"]), float(o["am"]), amount, ratio, rows)
 
     sub = take("sub", p["sub"], wave="sine", level=0.0, octave=-1.0)
     only("sub", sub, wave="sine")
     noise = take("noise", p["noise"], level=0.0, color="white")
-    only("noise", noise, color="white")
+    if noise["color"] not in ("", "white", "pink"):
+        die(f"noise.color {noise['color']!r}")
     flt = take("filter", p["filter"], model="off", cutoff=20000.0, resonance=0.0, drive_db=0.0, keytrack=0.0)
     if flt["model"] not in FILTERS:
         die(f"filter.model {flt['model']!r}: the FM-1 engine has {', '.join(FILTERS)}")
@@ -246,14 +292,23 @@ def convert(root, sound, tables):
             for k in ("amp", "env2", "env3")]
     lfos = []
     for i, l in enumerate(p["lfo"]):
-        l = take(f"lfo[{i}]", l, shape="sine", rate=2.0, retrigger=True, delay=0.0, rise=0.0, bipolar=True, phase=0.0)
-        if l["shape"] not in SHAPES:
+        l = take(f"lfo[{i}]", l, shape="sine", rate=2.0, beats=None, retrigger=True, once=False, delay=0.0, rise=0.0, bipolar=True, phase=0.0)
+        if l["beats"]:
+            l["rate"] = TEMPO / 60 / l["beats"]
+        if l["once"] and not l["retrigger"]:
+            die(f"lfo[{i}]: once without retrigger")
+        points = 0
+        if isinstance(l["shape"], list):
+            points = len(l["shape"])
+            out.append(f"static const float {c}_lfo_{i}[][2] = {{{', '.join(braces(*map(float, q)) for q in l['shape'])}}};")
+            l["shape"] = "drawn"
+        elif l["shape"] not in SHAPES:
             die(f"lfo[{i}].shape: the FM-1 engine has {', '.join(SHAPES)}")
         if l["shape"] == "chaos" and (l["retrigger"] or l["phase"]):
             die(f"lfo[{i}]: chaos only with retrigger false and phase 0")
         start = chaos_start(i) if l["shape"] == "chaos" else (0.0,) * 4
-        lfos.append(braces(SHAPES.index(l["shape"]), l["retrigger"], l["bipolar"], *(float(l[k]) for k in ("rate", "delay", "rise", "phase")),
-                           braces(*map(float, start))))
+        lfos.append(braces(len(SHAPES) if points else SHAPES.index(l["shape"]), l["retrigger"], l["bipolar"], l["once"], points, *(float(l[k]) for k in ("rate", "delay", "rise", "phase")),
+                           braces(*map(float, start)), f"{c}_lfo_{i}" if points else "0"))
     macros = [take("macros", m, name="", value=0.0) for m in p["macros"]]
     names = [m["name"] for m in macros]
 
@@ -269,7 +324,7 @@ def convert(root, sound, tables):
         die(f"mod source {s!r}")
 
     def target(s):
-        if (m := re.fullmatch(r"osc(\d)\.(position|level|pitch|detune)", s)) and 1 <= int(m[1]) <= len(oscs):
+        if (m := re.fullmatch(r"osc(\d)\.(position|level|pitch|detune|fm|warp|ring)", s)) and 1 <= int(m[1]) <= len(oscs):
             return f"MS_T_{ {'position': 'POS'}.get(m[2], m[2].upper())} + {int(m[1]) - 1}"
         t = {"pitch": "ALL", "filter.cutoff": "CUTOFF", "filter.resonance": "RES", "sub.level": "SUB", "noise.level": "NOISE", "level": "AMP"}
         return f"MS_T_{t[s]}" if s in t else die(f"mod target {s!r}")
@@ -286,7 +341,7 @@ def convert(root, sound, tables):
         print(f"{name}: polyphony {voice['polyphony']} -> {voices}", file=sys.stderr)
 
     out.append(f"static const ms_mod {c}_mod[] = {{{', '.join(mods) or '{0}'}}};")
-    fx = effects(p["effects"])
+    fx = effects(p["effects"], aux, send)
     out.append(f"static const ms_fx {c}_fx[] = {{{', '.join(fx)}}};")
     fields = {
         "name": json.dumps(name.upper().replace("-", " ")),
@@ -295,8 +350,8 @@ def convert(root, sound, tables):
         "n_osc": len(oscs), "n_env": 3, "n_lfo": len(lfos), "n_mod": len(mods), "n_macro": len(macros), "n_fx": len(fx),
         "voices": voices, "mono": voice["mono"], "legato": voice["legato"], "stereo": stereo,
         "low": p["range"][0], "high": p["range"][1], "filter": FILTERS.index(flt["model"]),
-        "osc": braces(*oscs),
-        "sub_level": float(sub["level"]), "sub_semis": 12.0 * sub["octave"], "noise_level": float(noise["level"]),
+        "order": braces(*order), "osc": braces(*oscs),
+        "sub_level": float(sub["level"]), "sub_semis": 12.0 * sub["octave"], "noise_level": float(noise["level"]), "pink": noise["color"] == "pink",
         "cutoff": float(flt["cutoff"]), "resonance": float(flt["resonance"]), "drive": 10 ** (flt["drive_db"] / 20),
         "keytrack": float(flt["keytrack"]),
         "env": braces(*(braces(*map(float, e.values())) for e in envs)),

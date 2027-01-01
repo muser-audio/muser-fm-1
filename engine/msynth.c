@@ -14,6 +14,7 @@ static float random_(uint32_t *rng)
     return (float)(*rng >> 8) * (1.0f / 16777216.0f);
 }
 static inline uint32_t turns(float x) { return (uint32_t)(x * 16777216.0f) << 8; }          /* 0 <= x < 1 */
+static inline uint32_t pace(float x) { return (uint32_t)(int32_t)(x * 4294967296.0f); }         /* the same for a step, below 0.5: all 24 bits of it count */
 
 /* ---- envelopes, LFOs ---- */
 static void gate(ms_env_state *e, int on)
@@ -80,7 +81,10 @@ static float whirl(float *q)     /* one step along the Lorenz path muser's "chao
 }
 static float lfo_value(const ms_patch *patch, const ms_now *now, int i, float phase)
 {
-    float p = phase + patch->lfo[i].phase;
+    const ms_lfo *l = &patch->lfo[i];
+    const float (*q)[2] = l->point;
+    float p = (l->once && phase > 0.999999f ? 0.999999f : phase) + l->phase;
+    int k = 0;
     p -= (float)(int32_t)p;
     switch (patch->lfo[i].shape) {
     case MS_L_TRIANGLE: return 1.0f - absf(2.0f * p - 1.0f);
@@ -88,6 +92,14 @@ static float lfo_value(const ms_patch *patch, const ms_now *now, int i, float ph
     case MS_L_SAW_DOWN: return 1.0f - p;
     case MS_L_SQUARE: return p < 0.5f ? 1.0f : 0.0f;
     case MS_L_CHAOS: return now->chaos_a[i] + (now->chaos_b[i] - now->chaos_a[i]) * now->chaos_at[i];
+    case MS_L_DRAWN:
+        while (k < l->points && q[k][0] <= p)
+            k++;
+        if (k == 0)
+            return q[0][1];
+        if (k == l->points)
+            return q[k - 1][1];
+        return q[k - 1][1] + (q[k][1] - q[k - 1][1]) * (p - q[k - 1][0]) / (q[k][0] - q[k - 1][0]);
     default: return 0.5f - 0.5f * sin_(p >= 0.75f ? p - 0.75f : p + 0.25f);
     }
 }
@@ -115,6 +127,78 @@ static inline uint32_t wave(const int16_t *a, const int16_t *b, int32_t pos, uin
         ph += d;
     }
     return ph;
+}
+
+/* One oscillator that is warped or modulated by another, n samples added to x. out[1..n]: what it gives to others, out[0]
+ * the sample before (muser lets them hear each other a sample late, so whole runs can be done one after the other);
+ * turned[1..n]: how many samples ago it began a new turn, -1 if it did not. */
+typedef struct { const float *other, *master; float *out, *turned, fm, ring, am, warp, scale, level; } ms_cross;
+static void cross(const ms_osc *o, const ms_cross *m, const int16_t *a, const int16_t *b, int32_t pos, uint32_t down, uint32_t *phase,
+                  const float *inc, float *const x[2], uint32_t n)
+{
+    float sum[2][2 * MS_CHUNK] = {{0}}, mono[2 * MS_CHUNK] = {0}, root = o->unison == 1 ? 1.0f : exp2_(-0.5f * log2_((float)o->unison)),
+          ratio = o->warp == MS_W_SYNC ? 1.0f + 7.0f * m->warp : 1.0f / (1.0f - 0.9f * m->warp), whole, gap;
+    uint32_t u, j;
+    int own = m->other == m->out;                    /* modulates itself (one voice: the converter sees to that) */
+    whole = ratio - (float)(int32_t)(ratio + 0.5f);
+    gap = 20.0f * absf(whole);
+    gap = gap > 1.0f ? 1.0f : gap;
+    for (j = 0; j < n; j++)
+        m->turned[j + 1] = -1.0f;
+    for (u = 0; u < o->unison; u++) {
+        uint32_t ph = phase[u], d = pace(inc[u]);
+        float left = o->seat[u].left, right = o->seat[u].right;
+        for (j = 0; j < n; j++) {
+            float y = m->scale;
+            uint32_t at;
+            int32_t t, s;
+            if (o->sync && m->master[j] >= 0.0f) {
+                float p = m->master[j] * inc[u];
+                ph = turns(p - (float)(int32_t)p);
+            }
+            at = ph;
+            if (o->warp) {
+                float p = (float)(ph >> 8) * (1.0f / 16777216.0f), q = p * ratio;
+                if (o->warp == MS_W_SYNC) {
+                    at = turns(q - (float)(int32_t)q);
+                    if (p > 0.97f)
+                        y *= 1.0f - gap * (1.0f - (1.0f - p) * (1.0f / 0.03f));
+                } else if (q < 1.0f) {
+                    at = turns(q);
+                } else {
+                    y = 0.0f;
+                }
+            }
+            if (m->fm > 0.0f) {
+                float p = m->fm * m->other[j];
+                at += (uint32_t)((int32_t)((p - (float)(int32_t)p) * 8388608.0f)) << 9;
+            }
+            t = (int32_t)(at >> (down - 15u) & 32767u);
+            s = between(a + (at >> down), t);
+            if (b)
+                s += ((between(b + (at >> down), t) - s) * pos) >> 15;
+            y *= (float)s;
+            sum[0][j] += y * left;
+            sum[1][j] += y * right;
+            mono[j] += y;
+            if (own)
+                m->out[j + 1] = y;
+            ph += d;
+            if (u == 0 && ph < d)
+                m->turned[j + 1] = (float)ph / (float)d;
+        }
+        phase[u] = ph;
+    }
+    for (j = 0; j < n; j++) {
+        float g = m->level;
+        m->out[j + 1] = mono[j] * root;
+        if (m->am > 0.0f)
+            g *= 1.0f - m->am + m->am * (0.5f + 0.5f * m->other[j]);
+        if (m->ring > 0.0f)
+            g *= 1.0f - m->ring + m->ring * m->other[j] * 1.6f;
+        x[0][j] += sum[0][j] * g;
+        x[1][j] += sum[1][j] * g;
+    }
 }
 
 static void svf_coef(const ms_patch *p, float cutoff, float res, float *g, float *k)
@@ -168,9 +252,10 @@ static void filter(const ms_patch *p, float *z, float *x, uint32_t n, float g, f
 static void voice_render(const msynth *s, ms_now *now, ms_voice *v, float *out[2], uint32_t n)
 {
     const ms_patch *p = s->p;
-    float src[MS_S_END], add[MS_T_END] = {0}, x[2][2 * MS_CHUNK], base, level, amp, step, g, k;
+    float src[MS_S_END], add[MS_T_END] = {0}, x[2][2 * MS_CHUNK] = {{0}}, mono[MS_OSC][2 * MS_CHUNK + 1], turned[MS_OSC][2 * MS_CHUNK + 1], base, level, amp, step, g, k;
     int32_t w[2][2 * MS_CHUNK] = {{0}};
-    int i, c, channels = p->stereo ? 2 : 1;
+    float *const both[2] = {x[0], x[1]};
+    int i, c, which, channels = p->stereo ? 2 : 1;
     uint32_t j, u;
 
     src[MS_S_ONE] = 1.0f;
@@ -187,7 +272,8 @@ static void voice_render(const msynth *s, ms_now *now, ms_voice *v, float *out[2
             y = 2.0f * y - 1.0f;
         src[MS_S_LFO + i] = v->age < l->delay ? 0.0f : y * along(v->age - l->delay, l->rise);
         v->lfo[i] += l->rate * DT;
-        v->lfo[i] -= (float)(int32_t)v->lfo[i];
+        if (!l->once)
+            v->lfo[i] -= (float)(int32_t)v->lfo[i];
     }
     v->age += DT;
     v->since_off += DT;
@@ -203,11 +289,11 @@ static void voice_render(const msynth *s, ms_now *now, ms_voice *v, float *out[2
         add[p->mod[i].target] += src[p->mod[i].source] * src[p->mod[i].via] * p->mod[i].amount;
 
     base = v->pitch + s->bend * p->pitch_bend + add[MS_T_ALL];
-    for (i = 0; i < p->n_osc; i++) {
-        const ms_osc *o = &p->osc[i];
+    for (which = 0; which < p->n_osc; which++) {
+        const ms_osc *o = &p->osc[i = p->order[which]];
         const ms_table *t = o->table;
         const ms_level *l = t->level;
-        float top = 0.0f, pos, det = o->detune + add[MS_T_DETUNE + i];
+        float top = 0.0f, fm = 0.0f, ring = 0.0f, warp = 0.0f, pos, det = o->detune + add[MS_T_DETUNE + i];
         const float *inc = v->inc[i];
         int32_t frame, pos15;
         level = (o->level + add[MS_T_LEVEL + i]) * t->scale;
@@ -223,14 +309,45 @@ static void voice_render(const msynth *s, ms_now *now, ms_voice *v, float *out[2
             if (inc[u] > top)
                 top = inc[u];
         }
+        if (o->cross) {                              /* what it does to the wave moves its harmonics up: leave them room */
+            float with = o->fm + add[MS_T_FM + i];
+            fm = with > 0.0f ? with : 0.0f;
+            ring = clampf(o->ring + add[MS_T_RING + i], 0.0f, 1.0f);
+            warp = clampf(o->warp_amount + add[MS_T_WARP + i], 0.0f, 1.0f);
+            with = 1.0f - 4.0f * top * o->ratio;
+            if (o->warp)
+                top *= o->warp == MS_W_SYNC ? 1.0f + 7.0f * warp : 1.0f / (1.0f - 0.9f * warp);
+            if (o->sync && o->ratio < 1.0f)
+                top /= o->ratio;
+            if (ring > 0.0f || o->am > 0.0f)
+                top /= with > 0.2f ? with : 0.2f;
+            top *= 1.0f + 6.28318531f * fm * o->ratio;
+        }
         for (c = 1; c < t->levels && (float)l->harmonics * top >= 0.25f; c++)   /* nothing above half the output rate */
             l++;
         pos = clampf(o->position + add[MS_T_POS + i], 0.0f, 1.0f) * (float)(t->frames - 1);
         frame = (int32_t)pos;
         pos15 = (int32_t)((pos - (float)frame) * 32767.0f);
+        if (o->cross) {
+            const int16_t *a = l->data + frame * ((1 << l->bits) + 1);
+            ms_cross m = {mono[o->from], turned[o->from] + (o->from < i), mono[i], turned[i], fm, ring, o->am, warp, t->scale, level / t->scale};
+            mono[i][0] = v->last[i];
+            turned[i][0] = v->turned[i];
+            if (m.level < 0.0f)
+                m.level = 0.0f;
+            if (m.level > 0.0f || o->needed) {
+                cross(o, &m, a, pos15 ? a + (1 << l->bits) + 1 : 0, pos15, 32u - l->bits, v->phase[i], inc, both, n);
+                v->last[i] = mono[i][n];
+                v->turned[i] = turned[i][n];
+            } else {
+                for (u = 0; u < o->unison; u++)
+                    v->phase[i][u] += pace(inc[u]) * n;
+            }
+            continue;
+        }
         for (u = 0; u < o->unison; u++) {
             const int16_t *a = l->data + frame * ((1 << l->bits) + 1), *b = pos15 ? a + (1 << l->bits) + 1 : 0;
-            uint32_t ph = v->phase[i][u], d = turns(inc[u]), down = 32u - l->bits;
+            uint32_t ph = v->phase[i][u], d = pace(inc[u]), down = 32u - l->bits;
             int32_t left = (int32_t)(o->seat[u].left * level * MIX + 0.5f), right = (int32_t)(o->seat[u].right * level * MIX + 0.5f);
             if (level <= 0.0f)
                 ph += d * n;
@@ -247,10 +364,10 @@ static void voice_render(const msynth *s, ms_now *now, ms_voice *v, float *out[2
     }
     for (c = 0; c < channels; c++)
         for (j = 0; j < n; j++)
-            x[c][j] = (float)w[c][j] * (1.0f / MIX);
+            x[c][j] += (float)w[c][j] * (1.0f / MIX);
     level = p->sub_level + add[MS_T_SUB];
     if (level > 0.0f) {
-        uint32_t d = turns(clampf(440.0f / RATE2 * exp2_((base + p->sub_semis - 69.0f) / 12.0f), 0.0f, 0.45f));
+        uint32_t d = pace(clampf(440.0f / RATE2 * exp2_((base + p->sub_semis - 69.0f) / 12.0f), 0.0f, 0.45f));
         for (j = 0; j < n; j++) {
             float y = sin_((float)(v->sub_phase >> 8) * (1.0f / 16777216.0f)) * level;
             x[0][j] += y;
@@ -262,7 +379,14 @@ static void voice_render(const msynth *s, ms_now *now, ms_voice *v, float *out[2
     level = p->noise_level + add[MS_T_NOISE];
     if (level > 0.0f)
         for (j = 0; j < n; j++) {
-            float y = (2.0f * random_(&now->rng) - 1.0f) * level;
+            float y = 2.0f * random_(&now->rng) - 1.0f;
+            if (p->pink) {
+                v->pink[0] = 0.997f * v->pink[0] + 0.029f * y;
+                v->pink[1] = 0.985f * v->pink[1] + 0.032f * y;
+                v->pink[2] = 0.950f * v->pink[2] + 0.048f * y;
+                y = (v->pink[0] + v->pink[1] + v->pink[2] + 0.05f * y) * 3.0f;
+            }
+            y *= level;
             x[0][j] += y;
             if (channels == 2)
                 x[1][j] += y;
@@ -353,6 +477,10 @@ void ms_note_on(msynth *s, uint8_t key, float velocity)
             float ph = p->osc[i].phase + p->osc[i].random_phase * random_(&s->now.rng);
             v->phase[i][u] = turns(ph - (float)(int32_t)ph);
         }
+    for (i = 0; i < MS_OSC; i++) {
+        v->last[i] = 0.0f;
+        v->turned[i] = -1.0f;
+    }
     v->sub_phase = 0;
     v->amp = 0.0f;
     for (i = 0; i < 4; i++)
