@@ -1,6 +1,7 @@
 {
   "what": "A wavetable synth and a grand piano, with moving pixel pictures that react to what you play. Plug sounds in and out from its web page (the editor link), after installing: it starts empty. Arpeggiator, scales, chords, delay, reverb, and your own edits saved on the FM-1.",
   "author": "Cloudbeer",
+  "verify": "hub-2b62b052",
   "kinds": [
     "synth"
   ],
