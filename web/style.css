@@ -75,6 +75,13 @@ progress::-webkit-progress-bar { background: var(--line); } progress::-webkit-pr
 #slots .no { width: 25px; text-align: right; color: var(--dim); font-size: 13px; cursor: grab; font-variant-numeric: tabular-nums; }
 #slots .dot { width: 9px; height: 17px; border-radius: 2px; background: var(--hue); }
 #slots .name { flex: 1; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#sets { padding: 0 0 10px; display: grid; gap: 8px; }
+#setlist { display: flex; flex-wrap: wrap; gap: 6px; }
+#machine #setlist button:not(.tiny) { padding: 3px 11px; border-radius: 99px; background: none; border-color: var(--dim); color: var(--paper); font-size: 14px; }
+#machine #setlist button[aria-pressed=true] { background: var(--paper); border-color: var(--paper); color: var(--ink); }
+.set { display: inline-flex; align-items: center; }
+#setform { display: flex; gap: 6px; }
+#setname { flex: 1; min-width: 0; background: none; border: 2px solid var(--dim); border-radius: 8px; color: var(--paper); padding: 4px 10px; font-size: 14px; }
 .tiny { background: none; border: 0; padding: 3px 7px; color: var(--dim); font-size: 14px; } .tiny:hover { color: var(--paper); }
 #slots .empty { color: var(--dim); display: block; padding: 18px 4px; }
 #foot { border-top: 2px solid var(--line); padding-top: 12px; } #sync { width: 100%; font-size: 18px; padding: 10px; }

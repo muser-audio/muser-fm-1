@@ -7,7 +7,7 @@ import { parse, compose, measure, MAX_SOUNDS } from "./bank.js";
 const TEXT = {
   zh: { lead: "先装引擎，再插音色。挑你要的，放进 FM-1，随时换。", other: "English", shelf: "音色库", machine: "你的 FM-1", connect: "连接 FM-1", install: "安装引擎",
     find: "找音色", all: "全部", pad: "铺底", bass: "贝斯", lead_: "主音", keys: "键盘", pluck: "拨弦", bell: "钟琴", fx: "音效",
-    put: "插入", out: "拔出", listen: "试听", stop: "停", up: "上移", down: "下移", starter: "换成推荐组合", clear: "全部拔出",
+    put: "插入", out: "拔出", listen: "试听", stop: "停", up: "上移", down: "下移", starter: "推荐组合", clear: "全部拔出",
     count: "{n} 个音色", room: "已用 {used} KB，还剩 {left} KB", over: "超出 {over} KB，请拔出几个", plus: "占 <b>+{n} KB</b>", shares: "共用波表，只占 <b>+{n} KB</b>", waves: "波表",
     empty: "还没有音色。从左边插几个进来。", sync: "同步到 FM-1", same: "和 FM-1 里的一样", needConnect: "连接 FM-1 后才能同步", diff: "新增 {add}，移除 {del}，更新 {upd}", moved: "只改了顺序",
     idle: "用 USB 数据线把 FM-1 直接接到电脑，然后点连接。", nomidi: "这个浏览器不支持。请用电脑上的 Chrome 或 Edge 打开。", denied: "没有获得 MIDI 权限。请在地址栏的网站设置里允许 MIDI，再点连接。",
@@ -15,10 +15,10 @@ const TEXT = {
     reading: "正在读取 FM-1 里的音色…", ready: "已连接，里面有 {n} 个音色。", fresh: "引擎已就绪，还没有音色。我们先放了一组，改好后点同步。", kept: "引擎已就绪，还没有音色。你上次选的已经放回来了，点同步即可。", sending: "正在写入，别拔线…", sent: "完成，可以弹了。", gone: "FM-1 断开了。插好后再点连接。",
     fetching: "正在下载…", verify: "FM-1 正在检查安装包…", loading: "正在切换到更新模式…", write: "正在写入引擎，别拔线、别关机…", reboot: "FM-1 正在重启…", installed: "引擎装好了。", failed: "出错了：{why}", retry: "中途停止了。重新插线，再点一次安装引擎，会接着装完。",
     confirmH: "安装 muser 引擎", confirm1: "它会替换 FM-1 现在的固件。原来固件里保存的音色和工程可能会丢失，需要的话请先用那个固件自己的工具备份。", confirm2: "安装大约需要一分钟。完成前不要拔线、关机或关闭页面。", cancel: "取消",
-    risk: "这是第三方固件，与 M-VAVE 无关，风险自负。只适用于 FM-1。", stock: "恢复官方固件", again: "重新安装引擎", credit: "基于 fm1-base（MPL-2.0）", unknown: "不在音色库里" },
+    risk: "这是第三方固件，与 M-VAVE 无关，风险自负。只适用于 FM-1。", stock: "恢复官方固件", again: "重新安装引擎", credit: "基于 fm1-base（MPL-2.0）", unknown: "不在音色库里", sets: "组合", inside: "FM-1 里的", setname: "给现在这组起个名字", setsave: "存为组合", setover: "覆盖", setdel: "删除组合", sure: "删除组合“{name}”？里面的音色不会从音色库或 FM-1 里消失。", edited: "已连接，里面有 {n} 个音色。你上次没同步的改动还留着；想看机器里现在的，点“FM-1 里的”。" },
   en: { lead: "Put the engine in first, then plug in sounds. Pick the ones you want and swap them whenever you like.", other: "中文", shelf: "Library", machine: "Your FM-1", connect: "Connect FM-1", install: "Install engine",
     find: "Find a sound", all: "All", pad: "Pads", bass: "Basses", lead_: "Leads", keys: "Keys", pluck: "Plucks", bell: "Bells", fx: "Effects",
-    put: "Plug in", out: "Take out", listen: "Listen", stop: "Stop", up: "Move up", down: "Move down", starter: "Use the starter set", clear: "Take all out",
+    put: "Plug in", out: "Take out", listen: "Listen", stop: "Stop", up: "Move up", down: "Move down", starter: "Starter set", clear: "Take all out",
     count: "{n} sounds", room: "{used} KB used, {left} KB free", over: "{over} KB too much: take some out", plus: "takes <b>+{n} KB</b>", shares: "shared waves, only <b>+{n} KB</b>", waves: "Waves",
     empty: "No sounds yet. Plug some in from the left.", sync: "Sync to FM-1", same: "Same as in the FM-1", needConnect: "Connect the FM-1 to sync", diff: "{add} added, {del} removed, {upd} updated", moved: "Only the order changed",
     idle: "Connect the FM-1 straight to the computer with a USB data cable, then press Connect.", nomidi: "This browser can't do it. Open the page in Chrome or Edge on a computer.", denied: "MIDI was not allowed. Allow it in the site settings (address bar), then press Connect again.",
@@ -26,7 +26,8 @@ const TEXT = {
     reading: "Reading the sounds in the FM-1…", ready: "Connected, with {n} sounds in it.", fresh: "The engine is ready, with no sounds yet. Here is a set to start with: change it, then sync.", kept: "The engine is ready, with no sounds yet. Your last choice is back: press sync.", sending: "Writing. Don't unplug it…", sent: "Done. Play!", gone: "The FM-1 was disconnected. Plug it in and press Connect.",
     fetching: "Downloading…", verify: "The FM-1 checks the package…", loading: "Switching to update mode…", write: "Writing the engine. Don't unplug it or switch it off…", reboot: "The FM-1 restarts…", installed: "The engine is installed.", failed: "That went wrong: {why}", retry: "It stopped halfway. Replug the cable and press Install engine again: it goes on from there.",
     confirmH: "Install the muser engine", confirm1: "It replaces the firmware in the FM-1. Sounds and projects saved by that firmware may be lost: back them up with its own tools first if you need them.", confirm2: "It takes about a minute. Until it is done, don't unplug the FM-1, switch it off or close the page.", cancel: "Cancel",
-    risk: "Community firmware, not by M-VAVE, at your own risk. Only for the FM-1.", stock: "Back to the official firmware", again: "Install the engine again", credit: "Built on fm1-base (MPL-2.0)", unknown: "not in the library" },
+    risk: "Community firmware, not by M-VAVE, at your own risk. Only for the FM-1.", stock: "Back to the official firmware", again: "Install the engine again", credit: "Built on fm1-base (MPL-2.0)", unknown: "not in the library", sets: "Sets", inside: "In the FM-1", setname: "Name this set", setsave: "Save as a set", setover: "Replace", setdel: "Delete the set", sure: "Delete the set “{name}”? Its sounds stay in the library and in the FM-1.", edited: "Connected, with {n} sounds in it. What you changed and did not sync is still here; for what is in it now, choose “In the FM-1”." },
+
 };
 const IS_OTA = (id) => /^ota-/i.test(id.model);           // an FM-1 in update mode
 const KINDS = ["keys", "pluck", "bell", "lead", "pad", "bass", "fx"];
@@ -137,16 +138,42 @@ function drawMachine() {
   $("change").textContent = !device ? t("needConnect") : same ? t("same") : d.moved && !d.upd ? t("moved") : t("diff", d);
   $("lamp").classList.toggle("on", !!device);
   $("connect").hidden = !!device;
-  for (const id of ["connect", "install", "starter", "clear", "again"]) $(id).disabled = busy;
+  drawSets();
+  for (const id of ["connect", "install", "clear", "again", "setname", "setsave"]) $(id).disabled = busy;
 }
 function draw() { drawLibrary(); drawMachine(); }
-const keep = () => store.set("wanted", JSON.stringify(wanted.map((s) => s.id)));
-function change(next) { if (busy) return; wanted = next; keep(); draw(); }
+const ids = (sounds) => JSON.stringify(sounds.map((s) => s.id));
+const keep = (edited) => { store.set("wanted", ids(wanted)); store.set("edited", edited ? "1" : ""); };        // edited: not in the FM-1 yet
+function change(next) { if (busy) return; wanted = next; keep(true); draw(); }
+const known = (list) => list.filter((id) => byId.has(id)).map((id) => entry(byId.get(id)));
+function saved(key, or) { try { const v = JSON.parse(store.get(key)); return Array.isArray(v) ? v : or; } catch { return or; } }
 const entry = (s) => ({ id: s.id, name: s.name, size: s.bytes, tables: s.tables, kind: s.kind });
 const insert = (s) => { if (wanted.length < MAX_SOUNDS) change([...wanted, entry(s)]); };
 const take = (id) => change(wanted.filter((s) => s.id !== id));
 const move = (from, to) => { const next = [...wanted]; next.splice(to, 0, ...next.splice(from, 1)); change(next); };
 const starter = () => lib.sounds.filter((s) => s.starter).map(entry);
+const inDevice = () => device.sounds.map((s) => (byId.has(s.id) ? entry(byId.get(s.id)) : { id: s.id, name: s.name, size: s.bytes.length, tables: s.tables, bytes: s.bytes }));
+
+/* ---- sets: the user's own, by name, in this browser: [{ name, ids }] ---- */
+const sets = () => saved("sets", []).filter((x) => typeof x?.name === "string" && Array.isArray(x.ids));
+function drawSets() {
+  const chip = (name, sounds) => el("button", { type: "button", textContent: `${name} ${sounds.length}`, disabled: busy, ariaPressed: String(ids(sounds) === ids(wanted)), onclick: () => change(sounds) });
+  $("setlist").replaceChildren(...(device?.sounds.length ? [chip(t("inside"), inDevice())] : []), chip(t("starter"), starter()), ...sets().map((x) => {
+    const del = el("button", { type: "button", className: "tiny", textContent: "✕", disabled: busy, onclick: () => { if (confirm(t("sure", { name: x.name }))) { store.set("sets", JSON.stringify(sets().filter((y) => y.name !== x.name))); drawSets(); } } });
+    del.setAttribute("aria-label", `${t("setdel")}: ${x.name}`);
+    return el("span", { className: "set" }, chip(x.name, known(x.ids)), del);
+  }));
+  $("setsave").textContent = t(sets().some((x) => x.name === $("setname").value.trim()) ? "setover" : "setsave");
+}
+function saveSet(e) {
+  e.preventDefault();
+  const name = $("setname").value.trim(), all = sets(), at = all.findIndex((x) => x.name === name), one = { name, ids: wanted.map((s) => s.id) };
+  if (!name || !wanted.length) return $("setname").focus();
+  if (at < 0) all.push(one); else all[at] = one;
+  store.set("sets", JSON.stringify(all));
+  $("setname").value = "";
+  drawSets();
+}
 
 /* ---- listening ---- */
 const audio = new Audio();
@@ -164,7 +191,10 @@ function listen(s) {
 async function midi() {
   if (!navigator.requestMIDIAccess) { say("nomidi"); return null; }
   try { access ||= await navigator.requestMIDIAccess({ sysex: true }); } catch { say("denied"); return null; }
-  access.onstatechange = (e) => { if (!busy && device && e.port.id === device.output.id && e.port.state === "disconnected") { drop(); say("gone"); draw(); } };
+  access.onstatechange = (e) => {
+    if (!busy && !device && e.port.type === "output" && e.port.state === "connected" && /FM-1/.test(e.port.name)) setTimeout(() => device || locked(connect), 700);        // its input comes a moment later
+    if (!busy && device && e.port.id === device.output.id && e.port.state === "disconnected") { drop(); say("gone"); draw(); }
+  };
   return access;
 }
 function drop() { device?.companion.close(); device = null; }
@@ -202,12 +232,13 @@ async function connect() {
   device = { companion, output: ours.output, index: file.index, ...good };
   for (const [id, b] of good.tables) if (!sizes.has(id)) sizes.set(id, b.length);
   if (good.sounds.length) {
-    wanted = good.sounds.map((s) => (byId.has(s.id) ? entry(byId.get(s.id)) : { id: s.id, name: s.name, size: s.bytes.length, tables: s.tables, bytes: s.bytes }));
-    keep();
-    return say("ready", { n: wanted.length });
+    const mine = known(saved("wanted", [])), edited = store.get("edited") && mine.length && ids(mine) !== ids(good.sounds);
+    wanted = edited ? mine : inDevice();
+    keep(edited);
+    return say(edited ? "edited" : "ready", { n: good.sounds.length });
   }
-  const last = JSON.parse(store.get("wanted") || "[]").filter((id) => byId.has(id));
-  wanted = last.length ? last.map((id) => entry(byId.get(id))) : starter();
+  const last = known(saved("wanted", []));
+  wanted = last.length ? last : starter();
   say(last.length ? "kept" : "fresh");
 }
 async function piece(path, crc) {
@@ -226,6 +257,7 @@ async function sync() {
   progress(0);
   await device.companion.write(device.index, bank, (at, all) => progress(at / all * 100));
   Object.assign(device, parse(bank));
+  keep(false);
   say("sent");
 }
 async function install() {
@@ -273,6 +305,9 @@ function speak() {
   $("lang").textContent = t("other");
   $("find").placeholder = t("find");
   $("find").setAttribute("aria-label", t("find"));
+  $("setname").placeholder = t("setname");
+  $("setname").setAttribute("aria-label", t("setname"));
+  $("setlist").setAttribute("aria-label", t("sets"));
   say(...said);
   draw();
 }
@@ -283,10 +318,18 @@ byId = new Map(lib.sounds.map((s) => [s.id, s]));
 if (!navigator.requestMIDIAccess) said = ["nomidi"];
 $("lang").onclick = () => { lang = lang === "zh" ? "en" : "zh"; store.set("lang", lang); speak(); };
 $("find").oninput = drawLibrary;
-$("starter").onclick = () => change(starter());
+$("setform").onsubmit = saveSet;
+$("setname").oninput = drawSets;
 $("clear").onclick = () => change([]);
 $("connect").onclick = () => locked(connect);
 $("install").onclick = $("again").onclick = install;
 $("sync").onclick = () => locked(sync);
 addEventListener("beforeunload", (e) => { if (busy) e.preventDefault(); });
+wanted = known(saved("wanted", []));           // what was chosen last, before an FM-1 is there
 speak();
+// allowed before: what is in the FM-1 is read without a click, now and when it is plugged in later
+const allowed = async () => (await Promise.all(["midi", "midi-sysex"].map((name) => navigator.permissions.query(name === "midi" ? { name } : { name: "midi", sysex: true }).then((p) => p.state === "granted", () => false)))).every(Boolean);
+if (navigator.requestMIDIAccess && await allowed()) {
+  await locked(connect);
+  if (said[0] === "notfound") { say("idle"); draw(); }          // nobody asked
+}
