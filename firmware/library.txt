@@ -1,4 +1,12 @@
-# the page's library (tools/site.py): the sounds of sounds.txt, and these, which do not fit into one bank with all of those
+# the page's library (tools/site.py): the sounds of sounds.txt, and these, which are not in the starter set: their wavetables are large, or their makers others'
 cloudbeer/fractal-pad=4
 cloudbeer/prime-organ
 cloudbeer/wobble-bass
+cloudbeer/evolving-pad=3
+strike/grand-piano
+cloudbeer/bel-canto-woman
+cloudbeer/bel-canto-man
+cloudbeer/bel-canto-sopranos
+cloudbeer/bel-canto-altos
+cloudbeer/bel-canto-tenors
+cloudbeer/bel-canto-basses

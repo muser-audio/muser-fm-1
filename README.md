@@ -1,7 +1,7 @@
 # muser-fm-1
 
 muser's synth on the M-VAVE FM-1, with a library of sounds that keeps growing: each is an instrument and its picture, plugged in and out from a web page.
-The library has no limit; the FM-1 holds what you pick from it, up to 128 sounds in 276 KB (1 to 2 KB each, more if it brings a wavetable or partials of its own).
+The library has no limit; the FM-1 holds what you pick from it, up to 128 sounds in 276 KB (mostly 1 to 2 KB each, more if it brings a wavetable or partials of its own).
 The sounds come from [muser-yinse](https://github.com/muser-audio/muser-yinse); the scripts expect it beside this repository (or `YINSE_ROOT`).
 The firmware is the engine; the sounds are a file beside it in the flash, replaced over USB without touching the firmware.
 
@@ -44,7 +44,7 @@ Another firmware may overwrite the sounds and what SAVE kept. muser-fm-1 does no
 
 ## The pictures
 
-A sound can have a picture that lives from what is played: `art/OWNER/NAME.json`, 0.2 to 2 KB in the bank. It is data only: one of
+A sound can have a picture that lives from what is played: `art/OWNER/NAME.json`, 0.2 to 8 KB in the bank. It is data only: one of
 six scenes of the engine (`water`, `grow`, `spark`, `road`, `bars`, `pulse`: `engine/msart.c`), 16 colours, settings, what the knobs do to them, and little
 pixel drawings. `tools/art.py` says what is in the file. The FM-1 draws it at 120 x 120 pixels, twice as large, 30 times a second;
 a sound without one has the bars. `tools/show.c` makes a film of one on the computer, `firmware/tests/art.txt` tests them in the simulator.
@@ -54,8 +54,12 @@ a sound without one has the bars. `tools/show.c` makes a film of one on the comp
 4 wavetable oscillators (unison up to 7; FM, ring, AM and sync between them; the `sync` and `squeeze` warps), sine sub, white
 and pink noise, the clean filters (`lp12` `lp24` `hp12` `hp24` `bp12` `notch`) with drive, 3 envelopes, 6 LFOs (`chaos` and drawn
 ones too), the modulation matrix, 4 macros, glide and legato, delay, reverb, chorus, a send to an aux reverb, up to 6 voices.
-Not yet: several layers, body, join, drift, samples, the other warps and filters, `wander` and `step` LFOs, arpeggiator,
-the other effects. Beats are turned into seconds at 120 BPM.
+Not yet: body, join, drift, samples, the other warps and filters, `step` LFOs, arpeggiator, the other effects. Beats are turned into seconds at 120 BPM.
+
+It sings, too: a sound can have up to 8 filters after all its notes (`eq`: lowpass, highpass, peak) that the macros move like a mouth, 5 envelopes,
+`wander` LFOs, and up to 4 layers of the same build, each a singer with a throat and a place of its own. `cloudbeer/bel-canto-woman` and `-man` are soloists (one note,
+legato), `-sopranos` `-altos` `-tenors` `-basses` are four singers on every note, up to 4 notes. Their macros are OPEN and FRONT (the vowel: ah, oo, oh, eh, ee), OPERA and BREATH.
+Such a sound is not oversampled, so it has no drive, warp or FM. The chip is at 14 % with a soloist, and with a choir at 26 % for one note and 63 % for four, 10 % more with delay and reverb on.
 
 It also plays measured instruments (`muser-yinse-modal`: up to 40 partials a note that fade one by one, and noise in octave bands; `engine/msmodal.h`):
 `strike/grand-piano` is a Yamaha C5 in 30 pitches and 3 velocities, 13 KB and no samples. Its macros are TONE, LENGTH, HAMMER (the noise of it) and
@@ -94,11 +98,11 @@ the heaviest sounds are too much for 6 notes: such a sound then has a voice or t
 
 MIDI comes in over USB and the TRS jack:
 notes, pitch bend (2 semitones), modulation wheel, channel pressure, CC 94 (delay) and CC 91 (reverb). CC 119 asks for the load: the answer is CC 119 (CPU, %)
-and CC 118 (audio blocks that came too late since power-on).
+CC 118 (audio blocks that came too late since power-on) and CC 117 (how deep the second core's stack has been, in 64 bytes; 0: that core is off).
 
 ## Where things are
 
-The app has room for 568 KB, 9 of them free: the engine, and the 4 wavetables most sounds use (`firmware/tables.txt`). The bank has 276 KB of its
-own (flash 0x97000 to 0xDC000): the sounds, 1 to 2 KB each with their pictures (the piano 13 more), and any other wavetable they need, 31 KB a frame. A firmware update
+The app has room for 568 KB, 6 of them free: the engine, and the 4 wavetables most sounds use (`firmware/tables.txt`). The bank has 276 KB of its
+own (flash 0x97000 to 0xDC000): the sounds, mostly 1 to 2 KB each with their pictures (a choir 13, the piano 13 more), and any other wavetable they need, 31 KB a frame. A firmware update
 leaves the bank alone. A bank only opens in an engine with the same structs and the wavetables it counts on; else, or after a
 transfer cut short, the screen says NO SOUNDS until a bank is sent.

@@ -36,6 +36,25 @@ static int own(uint32_t id)
     return 0;
 }
 
+static void singer(const ms_patch *p)
+{
+    put(p, PATCH_BYTES);
+    put(p->mod, p->n_mod * sizeof *p->mod);
+    put(p->fx, p->n_fx * sizeof *p->fx);
+    for (uint32_t k = 0; k < p->n_osc; k++) {
+        const ms_osc *o = &p->osc[k];
+        put(o, OSC_BYTES);
+        put(o->seat, o->unison * sizeof *o->seat);
+    }
+    for (uint32_t k = 0; k < p->n_lfo; k++) {
+        put(&p->lfo[k], LFO_BYTES);
+        if (p->lfo[k].points)
+            put(p->lfo[k].point, p->lfo[k].points * 8u);
+    }
+    if (p->throat)
+        put(p->throat, sizeof *p->throat);
+}
+
 int main(int n, char **arg)
 {
     uint32_t offset[LEN(PATCHES) + LEN(TABLES)], n_tables = 0, i, k;
@@ -51,27 +70,18 @@ int main(int n, char **arg)
         text(t.name, sizeof t.name, p->name);
         for (k = 0; k < MS_MACRO; k++)
             text(t.macro_name[k], sizeof t.macro_name[k], p->macro_name[k]);
-        for (k = 0; k < p->n_osc; k++) {
-            uint32_t j = 0;
-            while (TABLES[j].table != p->osc[k].table)
-                j++;
-            t.table[k] = TABLES[j].id;
-        }
+        for (uint32_t layer = 0, to = 0; layer < (p->throat ? p->throat->layers : 1u); layer++)
+            for (k = 0; k < ms_layer(p, layer)->n_osc; k++) {
+                uint32_t j = 0;
+                while (TABLES[j].table != ms_layer(p, layer)->osc[k].table)
+                    j++;
+                t.table[to++] = TABLES[j].id;
+            }
         offset[i] = at;
         put(&t, sizeof t);
-        put(p, PATCH_BYTES);
-        put(p->mod, p->n_mod * sizeof *p->mod);
-        put(p->fx, p->n_fx * sizeof *p->fx);
-        for (k = 0; k < p->n_osc; k++) {
-            const ms_osc *o = &p->osc[k];
-            put(o, OSC_BYTES);
-            put(o->seat, o->unison * sizeof *o->seat);
-        }
-        for (k = 0; k < p->n_lfo; k++) {
-            put(&p->lfo[k], LFO_BYTES);
-            if (p->lfo[k].points)
-                put(p->lfo[k].point, p->lfo[k].points * 8u);
-        }
+        singer(p);
+        for (k = 1; p->throat && k < p->throat->layers; k++)
+            singer(ms_layer(p, k));
         if (p->art) {
             k = at - offset[i];
             memcpy(out + offset[i] + 4, &k, 4);

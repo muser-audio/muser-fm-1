@@ -146,8 +146,8 @@ static void shed(void)
     static uint32_t wait;
     if (wait) {
         wait--;
-    } else if (plat_cpu_pct() > 92u && loaded.p.voices > 3u) {
-        ms_voice *v = &synth.v[loaded.p.voices - 1u];
+    } else if (plat_cpu_pct() > 92u && loaded.p.voices > (synth.layers > 1u ? 2u : 3u)) {
+        const ms_voice *v = ms_note(&synth, loaded.p.voices - 1u);
         if (v->held)
             ms_note_off(&synth, v->key);     /* while it still counts */
         loaded.p.voices--;
@@ -669,9 +669,10 @@ static void draw_art(const ms_art *a, uint32_t now)
         in.knob[ART_BY_REVERB] = fx.mix[fx_at[1]];
         in.knob[ART_BY_WHEEL] = synth.wheel;
         for (i = 0; i < ART_VOICES; i++) {
-            in.v[i].key = i < MS_VOICES ? synth.v[i].key : 0;
-            in.v[i].held = i < MS_VOICES ? synth.v[i].held : 0;
-            in.v[i].order = i < MS_VOICES ? synth.v[i].order : 0;
+            const ms_voice *v = ms_note(&synth, i);
+            in.v[i].key = v ? v->key : 0;
+            in.v[i].held = v ? v->held : 0;
+            in.v[i].order = v ? v->order : 0;
         }
         art_frame(&scene, (uint8_t *)picture, (float)(now - drawn) * 0.001f, &in);
         drawn = now;
@@ -719,8 +720,10 @@ void app_frame(void)
     ann_tick(now);
     if (cpu > ui.peak)
         ui.peak = cpu;
-    if (asked) {                             /* answered as CC 119, the load in %, and CC 118, the xruns (to 127) */
+    if (asked) {                             /* answered as CC 117, the second core's stack used in 64 bytes (0: that core is off), CC 119, the load in %, and CC 118, the xruns (to 127) */
+        uint32_t deep = plat_cpu2_on() ? plat_cpu2_stack() / 64u : 0;
         asked = 0;
+        plat_midi_send(0x0Bu | 0xB0u << 8 | 117u << 16 | (deep < 127u ? deep : 127u) << 24, TO_USB);
         plat_midi_send(0x0Bu | 0xB0u << 8 | 119u << 16 | (cpu < 127u ? cpu : 127u) << 24, TO_USB);
         cpu = plat_xruns();
         plat_midi_send(0x0Bu | 0xB0u << 8 | 118u << 16 | (cpu < 127u ? cpu : 127u) << 24, TO_USB);
@@ -816,8 +819,8 @@ int app_expect(const char *what, int *got)
             *got += tweak.by[i] != 0;
     } else if (!strcmp(what, "voices")) {
         uint32_t i;
-        for (*got = 0, i = 0; i < MS_VOICES; i++)
-            *got += synth.v[i].held != 0;
+        for (*got = 0, i = 0; ms_note(&synth, i); i++)
+            *got += ms_note(&synth, i)->held != 0;
     } else
         return 0;
     return 1;

@@ -49,7 +49,7 @@ void tw_open(ms_tweak *t, ms_loaded *l)
 {
     ms_patch *p = &l->p;
     const ms_fx *f;
-    uint32_t i, add = p->n_fx < MS_FX;
+    uint32_t i, k, add = p->n_fx < MS_FX;
     for (i = 0; i < p->n_fx; i++)
         add &= p->fx[i].type != MS_X_CHORUS;
     if (add)
@@ -60,6 +60,13 @@ void tw_open(ms_tweak *t, ms_loaded *l)
     p->n_fx = (uint8_t)(p->n_fx + add);
     for (i = 0; i < MS_ENV; i++)
         t->env[i] = p->env[i];
+    for (i = 0; p->throat && i + 1u < p->throat->layers; i++) {
+        for (k = 0; k < MS_ENV; k++)
+            t->more[i].env[k] = l->more[i].env[k];
+        t->more[i].cutoff = l->more[i].cutoff;
+        t->more[i].resonance = l->more[i].resonance;
+        t->more[i].drive = l->more[i].drive;
+    }
     t->gain = p->gain;
     t->longest = T[TW_TIME].hi;
     t->filter = p->filter;
@@ -80,6 +87,17 @@ void tw_open(ms_tweak *t, ms_loaded *l)
     t->own[TW_REVERB] = (f = effect(t, p, MS_X_REVERB)) ? f->decay : 1.0f;
     t->own[TW_CHORUS] = (f = effect(t, p, MS_X_CHORUS)) ? f->mix : 0.0f;
 }
+/* the envelopes get longer and shorter with the one that is heard */
+static void envelopes(const ms_tweak *t, ms_patch *p, const ms_env *was)
+{
+    uint32_t i;
+    for (i = 0; i < MS_ENV; i++) {
+        p->env[i].decay = t->by[TW_DECAY] ? was[i].decay * tw_value(t, TW_DECAY) / (t->own[TW_DECAY] > 1e-4f ? t->own[TW_DECAY] : 1e-4f) : was[i].decay;
+        p->env[i].release = t->by[TW_RELEASE] ? was[i].release * tw_value(t, TW_RELEASE) / (t->own[TW_RELEASE] > 1e-4f ? t->own[TW_RELEASE] : 1e-4f) : was[i].release;
+    }
+    p->env[0].attack = t->by[TW_ATTACK] ? tw_value(t, TW_ATTACK) : was[0].attack;
+    p->env[0].sustain = t->by[TW_SUSTAIN] ? tw_value(t, TW_SUSTAIN) : was[0].sustain;
+}
 void tw_apply(ms_tweak *t, ms_loaded *l, msynth *s, msfx *fx)
 {
     ms_patch *p = &l->p;
@@ -87,16 +105,19 @@ void tw_apply(ms_tweak *t, ms_loaded *l, msynth *s, msfx *fx)
     uint32_t i;
     if (fx->room > 1u)
         t->longest = (float)(fx->room - 1u) * (1.0f / MS_RATE);
-    for (i = 0; i < MS_ENV; i++) {           /* the other envelopes get longer and shorter with the one that is heard */
-        p->env[i].decay = t->by[TW_DECAY] ? t->env[i].decay * tw_value(t, TW_DECAY) / (t->own[TW_DECAY] > 1e-4f ? t->own[TW_DECAY] : 1e-4f) : t->env[i].decay;
-        p->env[i].release = t->by[TW_RELEASE] ? t->env[i].release * tw_value(t, TW_RELEASE) / (t->own[TW_RELEASE] > 1e-4f ? t->own[TW_RELEASE] : 1e-4f) : t->env[i].release;
-    }
-    p->env[0].attack = t->by[TW_ATTACK] ? tw_value(t, TW_ATTACK) : t->env[0].attack;
-    p->env[0].sustain = tw_value(t, TW_SUSTAIN);
+    envelopes(t, p, t->env);
     p->cutoff = tw_value(t, TW_CUTOFF);
     p->resonance = tw_value(t, TW_RESONANCE);
     p->drive = tw_value(t, TW_DRIVE);
     p->filter = t->filter ? t->filter : t->by[TW_CUTOFF] || t->by[TW_RESONANCE] || t->by[TW_DRIVE] ? MS_F_LP12 : MS_F_OFF;      /* a sound without one gets one when it is asked for */
+    for (i = 0; p->throat && i + 1u < p->throat->layers; i++) {
+        ms_patch *q = &l->more[i];
+        envelopes(t, q, t->more[i].env);
+        q->cutoff = t->by[TW_CUTOFF] ? p->cutoff : t->more[i].cutoff;
+        q->resonance = t->by[TW_RESONANCE] ? p->resonance : t->more[i].resonance;
+        q->drive = t->by[TW_DRIVE] ? p->drive : t->more[i].drive;
+        q->filter = q->filter ? q->filter : p->filter;
+    }
     p->gain = t->gain * tw_value(t, TW_LEVEL);
     s->vibrato = tw_value(t, TW_VIBRATO);
     s->vibrato_rate = tw_value(t, TW_VIBRATO_RATE);

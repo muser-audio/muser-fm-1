@@ -39,7 +39,7 @@ int main(int n, char **arg)
     uint8_t *bank = (uint8_t *)room;
     FILE *f = n > 1 ? fopen(arg[1], "rb") : 0;
     assert(f);
-    uint32_t bytes = (uint32_t)fread(bank, 1, sizeof room, f), i, k, heard = 0, pictures = 0;
+    uint32_t bytes = (uint32_t)fread(bank, 1, sizeof room, f), i, k, heard = 0, pictures = 0, sung = 0;
     assert(ms_bank_sounds(bank, bytes, OWN, N_OWN) == sizeof PATCHES / sizeof *PATCHES);
     for (i = 0; i < sizeof PATCHES / sizeof *PATCHES; i++) {
         ms_bank_load(bank, i, OWN, N_OWN, &l);
@@ -90,11 +90,26 @@ int main(int n, char **arg)
         note->at -= 40000;
         assert(ms_bank_sounds(bank, bytes, OWN, N_OWN));
     }
+    for (i = 0; i < sizeof PATCHES / sizeof *PATCHES; i++) {        /* more singers, or more filters, than there are */
+        ms_throat *t;
+        ms_bank_load(bank, i, OWN, N_OWN, &l);
+        if (!l.p.throat)
+            continue;
+        t = (ms_throat *)((uint8_t *)room + ((const uint8_t *)l.p.throat - (const uint8_t *)room));
+        t->layers += MS_LAYER;
+        assert(!ms_bank_sounds(bank, bytes, OWN, N_OWN));
+        t->layers -= MS_LAYER;
+        t->n_eq += MS_EQ + 1;
+        assert(!ms_bank_sounds(bank, bytes, OWN, N_OWN));
+        t->n_eq -= MS_EQ + 1;
+        assert(ms_bank_sounds(bank, bytes, OWN, N_OWN));
+        sung++;
+    }
     assert(!ms_bank_sounds(0, 0, OWN, N_OWN));
     assert(!ms_bank_sounds(bank, bytes - 4, OWN, N_OWN));
     assert(!ms_bank_sounds(bank, bytes, OWN, 0));       /* an engine without the wavetables it counts on */
     room[1] ^= 16;
     assert(!ms_bank_sounds(bank, bytes, OWN, N_OWN));   /* an engine with other structs */
-    printf("%u sounds the same, %u pictures\n", (unsigned)(sizeof PATCHES / sizeof *PATCHES), pictures);
+    printf("%u sounds the same, %u pictures, %u sung\n", (unsigned)(sizeof PATCHES / sizeof *PATCHES), pictures, sung);
     return 0;
 }

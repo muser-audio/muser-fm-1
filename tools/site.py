@@ -43,7 +43,7 @@ PHRASES = {
 
 LICENCES = """What is in muser.fwsc and on this page, and where its source is
 
-muser-fm1, the synth, the app and the page: MIT OR Apache-2.0    https://github.com/muser-audio/muser-fm-1
+muser-fm-1, the synth, the app and the page: MIT OR Apache-2.0    https://github.com/muser-audio/muser-fm-1
 The sounds, from muser-yinse                                     https://github.com/muser-audio/muser-yinse
 fm1-base, the platform, unchanged: MPL-2.0                       https://github.com/charlesvestal/fm1-base/tree/{rev}
 felucca-bsp, in it (bsp/): MPL-2.0, parts Apache-2.0             https://github.com/hugelton/felucca-bsp

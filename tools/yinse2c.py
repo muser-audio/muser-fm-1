@@ -29,7 +29,8 @@ MAX = dict(osc=4, unison=7, lfo=6, macros=4, voices=6)
 TOP = 511           # harmonics kept in the brightest rung (muser: 1023); 8 samples a period, 4 in the two brightest rungs
 FILTERS = ["off", "lp12", "lp24", "hp12", "hp24", "bp12", "notch"]
 FX_RAM, CHORUS_LEN, TEMPO = 57344, 2048, 120        # engine/msfx.h (that has room for one more chorus: mstweak.c); beats are turned into seconds here
-SHAPES = ["sine", "triangle", "saw_up", "saw_down", "square", "chaos"]
+SHAPES = ["sine", "triangle", "saw_up", "saw_down", "square", "chaos", "drawn", "wander"]
+SINGERS, VOICES = 4, 16      # engine/msynth.h: MS_LAYER, MS_VOICES
 WARPS = ["", "sync", "squeeze"]
 INFO = {"format", "version", "name", "zh", "description", "kind", "source", "license"}
 M64 = (1 << 64) - 1
@@ -295,12 +296,79 @@ def convert(root, sound, tables):
         measured = doc
         doc = modal_sound(name, doc)
     aux, send = doc.pop("aux", None) or [], 0.0
+    if len(doc.get("layers", [])) > 1:
+        return choir(root, sound, most, name, doc, aux, tables)
+    return patch(root, sound, most, name, doc, aux, send, tables, measured)
+
+
+def choir(root, sound, most, name, doc, aux, tables):
+    """several layers: singers who sing every note together, each a patch of its own (ms_throat)"""
+    layers = doc.pop("layers")
+    if any("osc" not in x for x in layers):
+        die(f"{name}: layers that are other instruments")
+    if len(layers) > SINGERS or sum(len(x["osc"]) for x in layers) > MAX["osc"]:
+        die(f"{name}: {len(layers)} layers, {sum(len(x['osc']) for x in layers)} oscillators in all: the FM-1 engine has {SINGERS} and {MAX['osc']}")
+    for k in ("macros", "voice", "send"):
+        if any(x.get(k) != layers[0].get(k) for x in layers):
+            die(f"{name}: the layers differ in {k}")
+    made = [patch(root, sound, min(most, VOICES // len(layers)), name, {**doc, "layers": [x]}, aux, 0.0, tables, None, (i, len(layers))) for i, x in enumerate(layers)]
+    more = f"y_{re.sub(r'\W', '_', name)}_more"
+    return ("\n".join([before for before, _ in made] + [f"static const ms_patch {more}[] = {{\n" + ",\n".join(body for _, body in made[1:]) + "};"]),
+            made[0][1].replace(".more = 0", f".more = {more}"))
+
+
+def throat(name, doc, layers, gain):
+    """the filters after the notes, the envelopes past the third, where the singer stands; takes them out of doc -> C, or None when there is nothing of it"""
+    eqs = []
+    while doc.get("effects") and doc["effects"][0].get("type") == "eq":
+        e = take(f"{name}: eq", doc["effects"][0], type="", shape="lowpass", frequency=1000.0, q=0.707, gain_db=0.0)
+        doc["effects"] = doc["effects"][1:]
+        if e["shape"] not in ("lowpass", "highpass", "peak"):
+            die(f"{name}: eq {e['shape']}: the FM-1 engine has lowpass, highpass and peak")
+        eqs.append({"shape": e["shape"], "frequency": [e["frequency"]] + [0.0] * 4, "q": [e["q"]] + [0.0] * 4, "gain_db": [e["gain_db"]] + [0.0] * 4})
+    names, rest, envs = [m["name"] for m in doc.get("macros", [])], [], dict(doc.get("env", {}))
+    for m in doc.get("mod", []):
+        if not (hit := re.fullmatch(r"effects(\d+)\.(\w+)", m["target"])):
+            rest.append(m)
+            continue
+        at = int(hit[1]) - 1
+        if at >= len(eqs) or hit[2] not in eqs[at] or hit[2] == "shape" or m["source"] not in names or m.get("via") or m.get("curve"):
+            die(f"{name}: mod {m['source']} > {m['target']}: only a macro, and an eq that comes first")
+        eqs[at][hit[2]][1 + names.index(m["source"])] += m["amount"]
+    for k in [k for k in envs if k not in ("amp", "env2", "env3")]:      # one that is there at once and stays: 1
+        e = envs[k]
+        if e.get("attack", 0.003) == 0 and e.get("decay") == 0 and e.get("sustain", 1.0) == 1 and e.get("release", 0.08) >= 10:
+            del envs[k]
+            rest = [{**m, "source": "one" if m["source"] == k else m["source"]} for m in rest]
+    extra = [envs.pop(k) for k in ("env4", "env5") if k in envs]
+    if not eqs and not extra and layers == 1:
+        return None
+    if len(eqs) > 8:
+        die(f"{name}: {len(eqs)} eqs, the FM-1 engine has 8")
+    doc["mod"], doc["env"] = rest, envs
+    pans = {o.get("pan", 0.0) for o in doc["osc"]}
+    if len(pans) > 1 or any(o.get("unison", {}).get("voices", 1) > 1 and o["unison"].get("spread", 0.6) for o in doc["osc"]):
+        die(f"{name}: a layer with eqs is mono in the FM-1 engine, its oscillators are not")
+    doc["osc"] = [{**o, "pan": 0.0} for o in doc["osc"]]
+    (_, left, right), = seats({"voices": 1, "blend": 0.0, "spread": 0.0}, pans.pop())
+    extra = [envelope(f"env{4 + i}", e) for i, e in enumerate(extra)] + [envelope("env", {})] * (2 - len(extra))
+    kinds = {"lowpass": "MS_Q_LOW", "highpass": "MS_Q_HIGH", "peak": "MS_Q_PEAK"}
+    rows = [braces(kinds[e["shape"]], "{0}", *(float(e[k][0]) for k in ("frequency", "q", "gain_db")), *(braces(*map(float, e[k][1:])) for k in ("frequency", "q", "gain_db"))) for e in eqs]
+    return braces(layers, len(eqs), "{0}", left * gain, right * gain, braces(*extra), braces(*(rows or ["{0}"])))
+
+
+def envelope(at, given):
+    return braces(*map(float, take(f"env.{at}", given, attack=0.003, hold=0.0, decay=0.2, sustain=1.0, release=0.08, curve=3.0).values()))
+
+
+def patch(root, sound, most, name, doc, aux, send, tables, measured, singer=(0, 1)):
+    gain = 1.0
     if "layers" in doc:          # one layer: the same as none, but for a send to the aux reverb
-        if len(doc["layers"]) > 1:
-            die(f"{name}: {len(doc['layers'])} layers, the FM-1 engine has 1")
         one = dict(doc.pop("layers")[0])
         send = one.pop("send", 0.0)
-        level = doc.pop("level_db", 0.0) + one.pop("gain_db", 0.0)
+        doc, level = dict(doc), doc.get("level_db", 0.0) + (one.pop("gain_db", 0.0) if singer[1] == 1 else 0.0)
+        gain = 10 ** (one.pop("gain_db", 0.0) / 20)
+        doc.pop("level_db", None)
         if doc.get("effects") and aux:
             die(f"{name}: effects after the layers and an aux reverb beside them")
         if one.pop("send_pre", False) and one.get("effects"):
@@ -308,12 +376,13 @@ def convert(root, sound, tables):
         doc = {**one, **doc, "level_db": level, "effects": one.get("effects", []) + (doc.get("effects") or [])}
         if "level_db" in one:
             die(f"{name}: level_db in the layer")
+    mouth = throat(name, doc, singer[1], gain)
     p = take(name, {k: v for k, v in doc.items() if k not in INFO}, range=[0, 127], tables={}, osc=[], sub={}, noise={},
              filter={}, env={}, lfo=[], mod=[], macros=[], voice={}, effects=[], level_db=0.0, velocity=0.8, pitch_bend=1.0)
     for k in ("osc", "lfo", "macros"):
         if len(p[k]) > MAX[k]:
             die(f"{k}: {len(p[k])}, the FM-1 engine has {MAX[k]}")
-    c = "y_" + re.sub(r"\W", "_", name)
+    c = "y_" + re.sub(r"\W", "_", name) + (f"_{singer[0]}" if singer[0] else "")
     out = []
 
     oscs, stereo, wires = [], False, []
@@ -371,9 +440,10 @@ def convert(root, sound, tables):
     flt = take("filter", p["filter"], model="off", cutoff=20000.0, resonance=0.0, drive_db=0.0, keytrack=0.0)
     if flt["model"] not in FILTERS:
         die(f"filter.model {flt['model']!r}: the FM-1 engine has {', '.join(FILTERS)}")
+    if mouth and (flt["drive_db"] or any(wired or warp for _, wired, warp, _ in wires)):
+        die(f"{name}: with eqs the FM-1 engine does not oversample: no drive, no warp, no oscillator that modulates another")
     envs = take("env", p["env"], amp={}, env2={}, env3={})
-    envs = [take(f"env.{k}", envs[k], attack=0.003, hold=0.0, decay=0.2, sustain=1.0, release=0.08, curve=3.0)
-            for k in ("amp", "env2", "env3")]
+    envs = [envelope(k, envs[k]) for k in ("amp", "env2", "env3")]
     lfos = []
     for i, l in enumerate(p["lfo"]):
         l = take(f"lfo[{i}]", l, shape="sine", rate=2.0, beats=None, retrigger=True, once=False, delay=0.0, rise=0.0, bipolar=True, phase=0.0)
@@ -386,12 +456,12 @@ def convert(root, sound, tables):
             points = len(l["shape"])
             out.append(f"static const float {c}_lfo_{i}[][2] = {{{', '.join(braces(*map(float, q)) for q in l['shape'])}}};")
             l["shape"] = "drawn"
-        elif l["shape"] not in SHAPES:
+        elif l["shape"] not in SHAPES or l["shape"] == "drawn":
             die(f"lfo[{i}].shape: the FM-1 engine has {', '.join(SHAPES)}")
-        if l["shape"] == "chaos" and (l["retrigger"] or l["phase"]):
-            die(f"lfo[{i}]: chaos only with retrigger false and phase 0")
+        if l["shape"] in ("chaos", "wander") and (l["retrigger"] or l["phase"]):
+            die(f"lfo[{i}]: {l['shape']} only with retrigger false and phase 0")
         start = chaos_start(i) if l["shape"] == "chaos" else (0.0,) * 4
-        lfos.append(braces(len(SHAPES) if points else SHAPES.index(l["shape"]), l["retrigger"], l["bipolar"], l["once"], points, *(float(l[k]) for k in ("rate", "delay", "rise", "phase")),
+        lfos.append(braces(SHAPES.index(l["shape"]), l["retrigger"], l["bipolar"], l["once"], points, *(float(l[k]) for k in ("rate", "delay", "rise", "phase")),
                            braces(*map(float, start)), f"{c}_lfo_{i}" if points else "0"))
     out.append(f"static const ms_lfo {c}_lfo[] = {{{', '.join(lfos) or '{0}'}}};")
     macros = [take("macros", m, name="", value=0.0) for m in p["macros"]]
@@ -401,10 +471,10 @@ def convert(root, sound, tables):
         if s in names:
             return f"MS_S_MACRO + {names.index(s)}"
         if m := re.fullmatch(r"(env|lfo|macro)(\d)", s):
-            first, n = {"env": (2, 2), "lfo": (1, len(lfos)), "macro": (1, 4)}[m[1]]
+            first, n = {"env": (2, 4 if mouth else 2), "lfo": (1, len(lfos)), "macro": (1, 4)}[m[1]]
             if first <= int(m[2]) < first + n:
-                return f"MS_S_{m[1].upper()} + {int(m[2]) - 1}"
-        if s in ("velocity", "key", "wheel", "bend", "pressure", "random"):
+                return f"MS_S_ENV{m[2]}" if m[1] == "env" and m[2] > "3" else f"MS_S_{m[1].upper()} + {int(m[2]) - 1}"
+        if s in ("one", "velocity", "key", "wheel", "bend", "pressure", "random"):
             return f"MS_S_{s.upper()}"
         die(f"mod source {s!r}")
 
@@ -425,26 +495,28 @@ def convert(root, sound, tables):
         print(f"{name}: polyphony {voice['polyphony']} -> {voices}", file=sys.stderr)
 
     out.append(f"static const ms_mod {c}_mod[] = {{{', '.join(mods) or '{0}'}}};")
-    fx = effects(p["effects"], aux, send)
+    fx = effects(p["effects"], aux, send) if not singer[0] else ["{0}"]
     out.append(f"static const ms_fx {c}_fx[] = {{{', '.join(fx)}}};")
+    if mouth:
+        out.append(f"static const ms_throat {c}_throat = {mouth};")
     picture = Path(__file__).resolve().parent.parent / "art" / f"{sound}.json"
-    drawn = art.pack(picture) if "/" in sound and picture.is_file() else b""
+    drawn = art.pack(picture) if not singer[0] and "/" in sound and picture.is_file() else b""
     if drawn:
         out.append(f"static const uint32_t {c}_art[] = {{{', '.join(str(int.from_bytes(drawn[i: i + 4], 'little')) + 'u' for i in range(0, len(drawn), 4))}}};")
     fields = {
         "name": json.dumps(name.upper().replace("-", " ")), "id": json.dumps(sound if "/" in sound and not sound.endswith(".json") else f"local/{name}"),
         "macro_name": braces(*(json.dumps(n.upper()) for n in names or [""])),
         "macro": braces(*(float(m["value"]) for m in macros or [{"value": 0}])),
-        "n_osc": len(oscs), "n_env": 3, "n_lfo": len(lfos), "n_mod": len(mods), "n_macro": len(macros), "n_fx": len(fx),
+        "n_osc": len(oscs), "n_env": 5 if mouth else 3, "n_lfo": len(lfos), "n_mod": len(mods), "n_macro": len(macros), "n_fx": len(fx),
         "voices": voices, "mono": voice["mono"], "legato": voice["legato"], "stereo": stereo or bool(measured),
         "low": p["range"][0], "high": p["range"][1], "filter": FILTERS.index(flt["model"]),
         "order": braces(*order), "osc": f"{c}_osc",
         "sub_level": float(sub["level"]), "sub_semis": 12.0 * sub["octave"], "noise_level": float(noise["level"]), "pink": noise["color"] == "pink",
         "cutoff": float(flt["cutoff"]), "resonance": float(flt["resonance"]), "drive": 10 ** (flt["drive_db"] / 20),
         "keytrack": float(flt["keytrack"]),
-        "env": braces(*(braces(*map(float, e.values())) for e in envs)),
+        "env": braces(*envs),
         "lfo": f"{c}_lfo", "mod": f"{c}_mod", "fx": f"{c}_fx", "art": f"{c}_art" if drawn else "0", "art_bytes": len(drawn),
-        "glide": float(voice["glide"]), "gain": 10 ** (p["level_db"] / 20) * 0.35,
+        **({"throat": f"&{c}_throat", "more": "0"} if mouth else {}), "glide": float(voice["glide"]), "gain": 10 ** (p["level_db"] / 20) * 0.35,
         "velocity": float(p["velocity"]), "pitch_bend": float(p["pitch_bend"]),
     }
     body = ",\n".join(f"    .{k} = {v if isinstance(v, str) else int(v) if isinstance(v, (bool, int)) else f32(v)}" for k, v in fields.items())

@@ -33,7 +33,8 @@ def main(root, sound, out, hush=False):
         o["random_phase"] = 0.0
     for part in parts:           # the same for what is random from note to note
         if "mod" in part:
-            part["mod"] = [m for m in part["mod"] if "random" not in (m["source"], m.get("via"))]
+            dice = {"random"} | {f"lfo{i + 1}" for i, l in enumerate(part.get("lfo", [])) if l.get("shape") == "wander"}
+            part["mod"] = [m for m in part["mod"] if not dice & {m["source"], m.get("via")}]
     noisy = any(part.get("noise") for part in parts) and not hush
     for part in parts if hush else []:
         part.pop("noise", None)
@@ -69,7 +70,7 @@ def main(root, sound, out, hush=False):
     edges = [60, 250, 1000, 4000, 12000]
     for k, t, length, _ in NOTES:
         a, b = int(t * SR / 2), int((t + length) * SR / 2)
-        x, y = ref[a:b], mine[a + max(lag, 0): b + max(lag, 0)]
+        x, y = ref[a + max(-lag, 0): b + max(-lag, 0)], mine[a + max(lag, 0): b + max(lag, 0)]
         m = min(len(x), len(y))
         x, y = x[:m], y[:m]
         X, Y = (abs(np.fft.rfft(z * np.hanning(m)[:, None], axis=0)) ** 2 for z in (x, y))

@@ -1,5 +1,5 @@
 // A bank (engine/msbank_format.h) taken apart into its sounds and wavetables, and put together from them; tools/mkbank.c makes the same bytes.
-const MAGIC = 0x334b4e42, BEFORE = 0x324b4e42, HEAD = 20, NO_TABLES = 4;
+const MAGIC = 0x344b4e42, BEFORE = [0x324b4e42, 0x334b4e42], HEAD = 20, NO_TABLES = 4;
 export const MAX_SOUNDS = 128;
 const view = (b) => new DataView(b.buffer, b.byteOffset, b.byteLength);
 const text = (b, at, room) => {
@@ -21,7 +21,7 @@ export function parse(bank) {
   if (bank.length < HEAD) return null;
   const v = view(bank), u = (at) => v.getUint32(at, true);
   const n = u(12), t = u(16);
-  if ((u(0) !== MAGIC && u(0) !== BEFORE) || u(8) !== bank.length || n > MAX_SOUNDS || HEAD + 4 * (n + t) > bank.length) return null;
+  if ((u(0) !== MAGIC && !BEFORE.includes(u(0))) || u(8) !== bank.length || n > MAX_SOUNDS || HEAD + 4 * (n + t) > bank.length) return null;
   const pieces = [];
   for (let i = 0; i < n + t; i++) {
     const at = u(HEAD + 4 * i);

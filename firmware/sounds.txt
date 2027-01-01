@@ -1,7 +1,6 @@
-# the sounds in the bank, in the order PRESET goes through them; =4: that many voices at most, more are too much for the chip. They share the 4 wavetables in the engine, and 2 come along in the bank; these convert too, but their own
-# wavetable does not fit beside those: chaos-lead endless-fall endless-rise fractal-pad prime-organ wobble-bass
+# the sounds in the bank, in the order PRESET goes through them; =4: that many voices at most, more are too much for the chip. They share the 4 wavetables in the engine, and hollow-lead brings its own. More with
+# a wavetable of their own are in library.txt; these convert too, but theirs is larger than a bank: chaos-lead endless-fall endless-rise
 # plucks and keys
-strike/grand-piano
 cloudbeer/pluck
 cloudbeer/arp-pluck
 cloudbeer/synth-harp
@@ -40,7 +39,6 @@ cloudbeer/pure-chord
 cloudbeer/dark-drone=5
 cloudbeer/bottle-choir
 cloudbeer/trance-gate
-cloudbeer/evolving-pad=3
 # basses
 cloudbeer/restless-bass
 cloudbeer/rubber-bass

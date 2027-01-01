@@ -7,9 +7,9 @@
 #define MS_BANK_TABLES 32
 
 typedef struct {                 /* the sound being played: what points somewhere has to be in RAM */
-    ms_patch p;
-    ms_osc osc[MS_OSC];
-    ms_lfo lfo[MS_LFO];
+    ms_patch p, more[MS_LAYER - 1];
+    ms_osc osc[MS_OSC];          /* of all singers together */
+    ms_lfo lfo[MS_LAYER][MS_LFO];
     ms_table table[MS_OSC];
     ms_level level[MS_OSC][MS_LEVELS];
 } ms_loaded;

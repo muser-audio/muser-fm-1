@@ -10,6 +10,7 @@ typedef struct {
     int8_t by[TW_N];
     float own[TW_N];             /* the sound's */
     ms_env env[MS_ENV];
+    struct { ms_env env[MS_ENV]; float cutoff, resonance, drive; } more[MS_LAYER - 1];          /* the other singers' */
     float gain, longest;         /* longest: the delay there is room for, seconds */
     uint8_t filter;
     ms_fx fx[MS_FX];             /* the sound's effects, and a chorus that is off when it has none */

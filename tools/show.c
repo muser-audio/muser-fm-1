@@ -49,9 +49,10 @@ int main(int n, char **arg)
             in.loud = loud;
             loud = 0;
             for (i = 0; i < ART_VOICES; i++) {
-                in.v[i].key = s.v[i].key;
-                in.v[i].held = s.v[i].held;
-                in.v[i].order = s.v[i].order;
+                const ms_voice *v = ms_note(&s, i);
+                in.v[i].key = v ? v->key : 0;
+                in.v[i].held = v ? v->held : 0;
+                in.v[i].order = v ? v->order : 0;
             }
             art_frame(&scene, (uint8_t *)fb, 1.0f / 30.0f, &in);
             for (i = 0; i < 240 * 240; i++) {
