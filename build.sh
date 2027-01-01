@@ -3,6 +3,7 @@
 # ./build.sh --host     the simulator instead: firmware/build/host/muser_host
 # YINSE_ROOT (../muser-yinse), JIELI_TOOLCHAIN, AC79_SDK, JIELI_DOCKER_IMAGE: see README.md
 set -e
+VERSION=0.1.0                                  # the identity is made of it (firmware/fm1.toml): a new one for each release
 cd "$(dirname "$0")"
 BASE=third_party/fm1-base
 REV=30ec73719322a81822e74907e08712e9a22a92f3
@@ -13,4 +14,7 @@ uv run -q tools/yinse2c.py "${YINSE_ROOT:-../muser-yinse}" --tables $(grep -v '^
 grep TABLES_TAG firmware/tables.tmp > firmware/tables_tag.h
 grep -v TABLES_TAG firmware/tables.tmp > firmware/tables.h
 rm firmware/tables.tmp
-exec uv run -q --no-project --with pillow python $BASE/tools/build.py firmware "$@"
+build() { uv run -q --no-project --with pillow python $BASE/tools/build.py firmware "$@"; }
+[ "$1" != --host ] || { build "$@"; exit; }
+build --release $VERSION "$@"
+mv firmware/build/muser-$VERSION.fwsc firmware/build/muser.fwsc

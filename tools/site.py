@@ -70,7 +70,6 @@ def main():
     package = HERE / "firmware/build/muser.fwsc"
     if not package.exists():
         sys.exit("site: no firmware yet: ./build.sh")
-    about = json.loads((HERE / "firmware/build/firmware.json").read_text())
     shutil.rmtree(SITE, ignore_errors=True)
     shutil.rmtree(TMP, ignore_errors=True)
     TMP.mkdir(parents=True)
@@ -155,7 +154,7 @@ def main():
         list(pool.map(lambda job: clip(*job), jobs))
         list(pool.map(lambda film: show(*film), films))
     app = (HERE / "firmware/app.h").read_text()
-    engine = {"package": "muser.fwsc", "product": about.get("identity") or "FM-1_8700", "version": about.get("version", ""), "muser": re.search(r'"muser=(\d+);', app)[1],
+    engine = {"package": "muser.fwsc", "muser": re.search(r'"muser=(\d+);', app)[1],
               "tablesTag": re.search(r'TABLES_TAG "(\w+)"', made)[1], "layout": layout, "tables": own, "room": ROOM}
     (SITE / "library.json").write_text(json.dumps({"engine": engine, "sounds": sounds, "tables": tables}, ensure_ascii=False, indent=1))
     print(f"site: {n} sounds, {n_tables} wavetables, {sum(f.stat().st_size for f in SITE.rglob('*') if f.is_file()) / 1e6:.1f} MB")

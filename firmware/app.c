@@ -584,7 +584,7 @@ static void draw(uint32_t now)               /* four bars, in the order of the k
     char t[40], *d;
     cv_begin(240, 60, C_BLACK);
     if (!nsounds)
-        put(t, "SEND A BANK (BANK.SH)");
+        put(t, "GET SOUNDS: FM-1.ABIG.FUN");
     else if (ui.tell && ui.value == NO_VALUE && now - ui.told < 1500u)
         put(t, ui.tell);
     else if (page)

@@ -1,5 +1,5 @@
 name = "MUSER"
-id_prefix = "FM-1_87"
+id_prefix = "FM-1_99"
 usb_manufacturer = "muser"
 usb_product = "MUSER FM-1"
 o2 = ["../engine/msynth.c", "../engine/msfx.c", "../engine/msbank.c", "../engine/msart.c", "../engine/mstweak.c", "../engine/msplay.c"]
@@ -13,3 +13,7 @@ licence = "MIT OR Apache-2.0"
 author = "Cloudbeer"
 description = "muser's wavetable synth on the FM-1, its sounds in a bank of their own."
 tags = ["synth"]
+tagline = "muser's synth and a grand piano, sounds plugged in from a web page"
+install = "https://fm-1.abig.fun"
+repo = "https://github.com/muser-audio/muser-fm-1"
+screenshot = "card.png"

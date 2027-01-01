@@ -10,7 +10,7 @@ The firmware is the engine; the sounds are a file beside it in the flash, replac
 
 ## Build and check
 
-    ./build.sh                                    # the firmware: firmware/build/muser.fwsc
+    ./build.sh                                    # the firmware: firmware/build/muser.fwsc (the version is in build.sh)
     ./bank.sh                                     # the sounds of firmware/sounds.txt: bank/sounds.bank
     ./bank.sh cloudbeer/fractal-pad --send        # only this one, and into the connected FM-1 (the sound stops meanwhile)
     uv run tests/compare.py ../muser-yinse cloudbeer/restless-bass       # the engine against muser
@@ -33,6 +33,12 @@ by the digest in fm1-base's `tools/toolchain.lock`.
 
 Its library is `firmware/sounds.txt` (also the starter set) and `firmware/library.txt`. A sound
 without a picture has a figure made from its name.
+
+## Install, and leave again
+
+Install it from the page above, or `muser-X.Y.Z.fwsc` of a release with any FM-1 installer, then plug sounds in on the page: the engine comes without.
+To leave, install any other firmware from its own page, or the official one from [the Firmware Hub](https://thefirmwarehub.com/#official).
+Another firmware may overwrite the sounds and what SAVE kept. muser-fm1 does not read other firmwares' projects or sounds.
 
 ## The pictures
 
