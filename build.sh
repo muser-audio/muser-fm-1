@@ -3,7 +3,7 @@
 # ./build.sh --host     the simulator instead: firmware/build/host/muser_host
 # YINSE_ROOT (../muser-yinse), JIELI_TOOLCHAIN, AC79_SDK, JIELI_DOCKER_IMAGE: see README.md
 set -e
-VERSION=0.2.0                                  # the identity is made of it (firmware/fm1.toml): a new one for each release
+VERSION=0.3.0                                  # the identity is made of it (firmware/fm1.toml): a new one for each release
 cd "$(dirname "$0")"
 BASE=third_party/fm1-base
 REV=30ec73719322a81822e74907e08712e9a22a92f3

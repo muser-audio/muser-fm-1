@@ -6,7 +6,7 @@ import { parse, compose, measure, MAX_SOUNDS } from "./bank.js";
 
 const TEXT = {
   zh: { lead: "先装引擎，再插音色。挑你要的，放进 FM-1，随时换。", other: "English", shelf: "音色库", machine: "你的 FM-1", connect: "连接 FM-1", install: "安装引擎",
-    find: "找音色", all: "全部", pad: "铺底", bass: "贝斯", lead_: "主音", keys: "键盘", pluck: "拨弦", bell: "钟琴", fx: "音效",
+    find: "找音色", all: "全部", pad: "铺底", bass: "贝斯", lead_: "主音", keys: "键盘", pluck: "拨弦", bell: "钟琴", bow: "弓弦", wind: "吹管", voice: "人声", drum: "鼓", fx: "音效", more: "再看 {n} 个",
     put: "插入", out: "拔出", listen: "试听", stop: "停", up: "上移", down: "下移", starter: "推荐组合", clear: "全部拔出",
     count: "{n} 个音色", room: "已用 {used} KB，还剩 {left} KB", over: "超出 {over} KB，请拔出几个", plus: "占 <b>+{n} KB</b>", shares: "共用波表，只占 <b>+{n} KB</b>", waves: "波表",
     empty: "还没有音色。从左边插几个进来。", sync: "同步到 FM-1", same: "和 FM-1 里的一样", needConnect: "连接 FM-1 后才能同步", diff: "新增 {add}，移除 {del}，更新 {upd}", moved: "只改了顺序",
@@ -17,7 +17,7 @@ const TEXT = {
     confirmH: "安装 muser 引擎", confirm1: "它会替换 FM-1 现在的固件。原来固件里保存的音色和工程可能会丢失，需要的话请先用那个固件自己的工具备份。", confirm2: "安装大约需要一分钟。完成前不要拔线、关机或关闭页面。", cancel: "取消",
     risk: "这是第三方固件，与 M-VAVE 无关，风险自负。只适用于 FM-1。", stock: "恢复官方固件", again: "重新安装引擎", buttons: "按键说明", credit: "源代码和许可证", unknown: "不在音色库里", sets: "组合", inside: "FM-1 里的", setname: "给现在这组起个名字", setsave: "存为组合", setover: "覆盖", setdel: "删除组合", sure: "删除组合“{name}”？里面的音色不会从音色库或 FM-1 里消失。", edited: "已连接，里面有 {n} 个音色。你上次没同步的改动还留着；想看机器里现在的，点“FM-1 里的”。" },
   en: { lead: "Put the engine in first, then plug in sounds. Pick the ones you want and swap them whenever you like.", other: "中文", shelf: "Library", machine: "Your FM-1", connect: "Connect FM-1", install: "Install engine",
-    find: "Find a sound", all: "All", pad: "Pads", bass: "Basses", lead_: "Leads", keys: "Keys", pluck: "Plucks", bell: "Bells", fx: "Effects",
+    find: "Find a sound", all: "All", pad: "Pads", bass: "Basses", lead_: "Leads", keys: "Keys", pluck: "Plucks", bell: "Bells", bow: "Bowed", wind: "Winds", voice: "Voices", drum: "Drums", fx: "Effects", more: "{n} more",
     put: "Plug in", out: "Take out", listen: "Listen", stop: "Stop", up: "Move up", down: "Move down", starter: "Starter set", clear: "Take all out",
     count: "{n} sounds", room: "{used} KB used, {left} KB free", over: "{over} KB too much: take some out", plus: "takes <b>+{n} KB</b>", shares: "shared waves, only <b>+{n} KB</b>", waves: "Waves",
     empty: "No sounds yet. Plug some in from the left.", sync: "Sync to FM-1", same: "Same as in the FM-1", needConnect: "Connect the FM-1 to sync", diff: "{add} added, {del} removed, {upd} updated", moved: "Only the order changed",
@@ -30,7 +30,7 @@ const TEXT = {
 
 };
 const IS_OTA = (id) => /^ota-/i.test(id.model);           // an FM-1 in update mode
-const KINDS = ["keys", "pluck", "bell", "lead", "pad", "bass", "fx"];
+const KINDS = ["keys", "pluck", "bow", "wind", "voice", "bell", "drum", "lead", "pad", "bass", "fx"], PAGE = 60;
 const $ = (id) => document.getElementById(id);
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* not kept, then */ } } };
 let lang = store.get("lang") || (navigator.language.startsWith("zh") ? "zh" : "en");
@@ -41,7 +41,7 @@ const el = (tag, props = {}, ...children) => { const e = Object.assign(document.
 let lib, own, sizes, byId;
 let wanted = [];                 // { id, name, size, tables, kind, bytes? }: bytes only for one the library does not have
 let device = null;               // { midi, companion, output, name, bank, sounds, tables }: an FM-1 with our engine
-let access = null, busy = false, said = ["idle"], kind = "all";
+let access = null, busy = false, said = ["idle"], kind = "all", shown = PAGE;
 
 /* ---- what is said ---- */
 const FAILS = new Set(["nomidi", "denied", "notfound", "gone", "failed", "retry"]);
@@ -76,18 +76,18 @@ function picture(s) {
 const weigh = (sounds) => measure(sounds, sizes, own);
 function cartridge(s) {
   const inside = wanted.some((w) => w.id === s.id), grows = weigh([...wanted, entry(s)]).bytes - weigh(wanted).bytes;
-  const li = el("li", { className: `cart${inside ? " in" : ""}`, title: s.about });
+  const li = el("li", { className: `cart${inside ? " in" : ""}`, title: [s.about, s.license].filter(Boolean).join(" · ") });
   li.style.setProperty("--hue", `var(--${s.kind})`);
   const label = el("div", { className: "label", innerHTML: s.picture ? "" : picture(s) });        // drawn here, of numbers only
   if (s.picture) {                           // its own: still, moving while it is listened to or pointed at
-    const file = `pictures/${s.id.replace("/", ".")}`, film = el("video", { src: `${file}.mp4`, poster: `${file}.png`, muted: true, loop: true, playsInline: true, preload: "none" });
+    const file = `pictures/${s.id.replaceAll("/", ".")}`, film = el("video", { src: `${file}.mp4`, poster: `${file}.png`, muted: true, loop: true, playsInline: true, preload: "none" });
     film.setAttribute("aria-hidden", "true");
     if (playing === s.id) film.play().catch(() => {});
     li.onmouseenter = () => film.play().catch(() => {});
     li.onmouseleave = () => { if (playing !== s.id) film.pause(); };
     label.append(film);
   }
-  label.append(el("div", { className: "name" }, s.name, el("span", { className: "zh" }, lang === "zh" ? s.zh : s.id.split("/")[0])));
+  label.append(el("div", { className: "name" }, s.name, el("span", { className: "zh" }, lang === "zh" ? s.zh : s.id.split("/").at(-2))));
   const put = el("button", { type: "button", className: "put", textContent: t(inside ? "out" : "put"), disabled: busy, onclick: () => (inside ? take(s.id) : insert(s)) });
   const play = el("button", { type: "button", textContent: playing === s.id ? "■" : "▶", onclick: () => listen(s) });
   put.setAttribute("aria-label", `${put.textContent}: ${s.name}`);
@@ -98,9 +98,12 @@ function cartridge(s) {
 }
 function drawLibrary() {
   const words = $("find").value.trim().toLowerCase();
-  $("library").replaceChildren(...lib.sounds.filter((s) => (kind === "all" || s.kind === kind) && `${s.name} ${s.zh} ${s.id} ${s.about}`.toLowerCase().includes(words)).sort((a, b) => b.picture - a.picture).map(cartridge));
+  const found = lib.sounds.filter((s) => (kind === "all" || s.kind === kind) && `${s.name} ${s.zh} ${s.id} ${s.about}`.toLowerCase().includes(words));
+  $("library").replaceChildren(...found.slice(0, shown).map(cartridge));
+  $("more").hidden = found.length <= shown;
+  $("more").textContent = t("more", { n: found.length - shown });
   $("kinds").replaceChildren(...["all", ...KINDS].map((k) => {
-    const b = el("button", { type: "button", textContent: t(k === "lead" ? "lead_" : k), onclick: () => { kind = k; drawLibrary(); } });
+    const b = el("button", { type: "button", textContent: t(k === "lead" ? "lead_" : k), onclick: () => { kind = k; shown = PAGE; drawLibrary(); } });
     b.setAttribute("aria-pressed", k === kind);
     return b;
   }));
@@ -183,7 +186,7 @@ function listen(s) {
   const again = playing === s.id;
   audio.pause();
   playing = again ? null : s.id;
-  if (playing) { audio.src = `clips/${s.id.replace("/", ".")}.ogg`; audio.play().catch(() => {}); }
+  if (playing) { audio.src = `clips/${s.id.replaceAll("/", ".")}.ogg`; audio.play().catch(() => {}); }
   drawLibrary();
 }
 
@@ -249,7 +252,7 @@ async function piece(path, crc) {
 }
 async function sync() {
   say("fetching");
-  const sounds = await Promise.all(wanted.map((s) => s.bytes || piece(`sounds/${s.id.replace("/", ".")}`, byId.get(s.id).crc)));
+  const sounds = await Promise.all(wanted.map((s) => s.bytes || piece(`sounds/${s.id.replaceAll("/", ".")}`, byId.get(s.id).crc)));
   const tables = new Map(device.tables);
   await Promise.all(weigh(wanted).tables.filter((id) => !tables.has(id)).map(async (id) => tables.set(id, await piece(`tables/${id.toString(16).padStart(8, "0")}`, lib.tables[id].crc))));
   const bank = compose(lib.engine.layout, sounds, tables, own);
@@ -317,7 +320,8 @@ sizes = new Map(Object.entries(lib.tables).map(([id, x]) => [Number(id), x.bytes
 byId = new Map(lib.sounds.map((s) => [s.id, s]));
 if (!navigator.requestMIDIAccess) said = ["nomidi"];
 $("lang").onclick = () => { lang = lang === "zh" ? "en" : "zh"; store.set("lang", lang); speak(); };
-$("find").oninput = drawLibrary;
+$("find").oninput = () => { shown = PAGE; drawLibrary(); };
+$("more").onclick = () => { shown += PAGE; drawLibrary(); };
 $("setform").onsubmit = saveSet;
 $("setname").oninput = drawSets;
 $("clear").onclick = () => change([]);

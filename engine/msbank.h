@@ -4,7 +4,7 @@
 #include "msynth.h"
 
 #define MS_LEVELS 20             /* rungs of a wavetable's mip-map, at most */
-#define MS_BANK_TABLES 32
+#define MS_BANK_TABLES 128
 
 typedef struct {                 /* the sound being played: what points somewhere has to be in RAM */
     ms_patch p, more[MS_LAYER - 1];

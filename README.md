@@ -1,14 +1,15 @@
 # muser-fm-1
 
-muser's synth on the M-VAVE FM-1, with a library of sounds that keeps growing: each is an instrument and its picture, plugged in and out from a web page.
-The library has no limit; the FM-1 holds what you pick from it, up to 128 sounds in 276 KB (mostly 1 to 2 KB each, more if it brings a wavetable or partials of its own).
+muser's synth on the M-VAVE FM-1, with a library of sounds that keeps growing, over 360 now: synths, pianos, guitars, harps, gamelan, winds, strings, choirs, organs, drum kits.
+Each is an instrument and its picture, plugged in and out from a web page.
+The library has no limit; the FM-1 holds what you pick from it, up to 128 sounds in 276 KB (a synth sound 1 to 2 KB, a measured instrument mostly 5 to 20, more if it brings a wavetable of its own).
 The sounds come from [muser-yinse](https://github.com/muser-audio/muser-yinse); the scripts expect it beside this repository (or `YINSE_ROOT`).
 The firmware is the engine; the sounds are a file beside it in the flash, replaced over USB without touching the firmware.
 
 - `engine/`: the synth in C (single precision, no heap, no libm), after `muser-engine/src/yinse_synth.rs`
 - `tools/yinse2c.py`: sounds as C tables, `tools/mkbank.c`: those as a bank file. What the engine cannot play is an error, never left out quietly
 - `firmware/`: the FM-1 app, on [fm1-base](https://github.com/charlesvestal/fm1-base) (fetched by `build.sh`, MPL-2.0)
-- `tests/`: the same notes on muser and on the C engine, compared
+- `tests/`: the same notes on muser and on the C engine, compared (`compare.py` synth sounds, `measured.py` measured instruments)
 
 ## Build and check
 
@@ -34,7 +35,7 @@ by the digest in fm1-base's `tools/toolchain.lock`.
     ./bank.sh && bun test ./tests/bank.test.js
 
 Its library is `firmware/sounds.txt` (also the starter set) and `firmware/library.txt`: a new sound is a line there, and needs no new engine if this one can play it. A sound
-without a picture has a figure made from its name.
+without a picture has a figure made from its name. Drum kits are measured as they are first built: that needs `muser` itself, and some minutes.
 
 ## Install, and leave again
 
@@ -47,7 +48,8 @@ Another firmware may overwrite the sounds and what SAVE kept. muser-fm-1 does no
 A sound can have a picture that lives from what is played: `art/OWNER/NAME.json`, 0.2 to 8 KB in the bank. It is data only: one of
 six scenes of the engine (`water`, `grow`, `spark`, `road`, `bars`, `pulse`: `engine/msart.c`), 16 colours, settings, what the knobs do to them, and little
 pixel drawings. `tools/art.py` says what is in the file. The FM-1 draws it at 120 x 120 pixels, twice as large, 30 times a second;
-a sound without one has the bars. `tools/show.c` makes a film of one on the computer, `firmware/tests/art.txt` tests them in the simulator.
+a sound without one has the bars.
+Measured instruments share figures with faces: `art/figures.txt` puts each of `art/figures/` into one of the places of `art/places.json`. `tools/show.c` makes a film of one on the computer, `firmware/tests/art.txt` tests them in the simulator.
 
 ## What the engine plays
 
@@ -61,10 +63,17 @@ It sings, too: a sound can have up to 8 filters after all its notes (`eq`: lowpa
 legato), `-sopranos` `-altos` `-tenors` `-basses` are four singers on every note, up to 4 notes. Their macros are OPEN and FRONT (the vowel: ah, oo, oh, eh, ee), OPERA and BREATH.
 Such a sound is not oversampled, so it has no drive, warp or FM. The chip is at 14 % with a soloist, and with a choir at 26 % for one note and 63 % for four, 10 % more with delay and reverb on.
 
-It also plays measured instruments (`muser-yinse-modal`: up to 40 partials a note that fade one by one, and noise in octave bands; `engine/msmodal.h`):
-`strike/grand-piano` is a Yamaha C5 in 30 pitches and 3 velocities, 13 KB and no samples. Its macros are TONE, LENGTH, HAMMER (the noise of it) and
-RING (up: the dampers stay off the strings, as with the pedal). Measured from the Salamander Grand Piano V3 by Alexander Holm (CC BY 3.0).
-With one note the chip is at 25 to 38 %, with six low ones at up to 89 %; fast four-note chords with delay and reverb on can have short gaps.
+It also plays measured instruments (up to 40 partials a note, each with its own fade, and noise in octave bands, at 3 velocities; `engine/msmodal.h`), no samples:
+
+- struck and plucked (`muser-yinse-modal`): `strike/grand-piano` is a Yamaha C5 in 30 pitches, 13 KB. Macros: TONE, LENGTH, HAMMER (the noise of it) and
+  RING (up: the dampers stay off the strings, as with the pedal)
+- blown, bowed, sung (`muser-yinse-held`, `tools/held.py`): the partials stay while the key is down, and the breath or the bow is the noise. Macros: TONE, VIBRATO, BREATH, RING.
+  Those that play one note at a time in muser do here too, legato
+- drums (`muser-yinse-kit` and `-drum`, `tools/kit.py`): each key has its own piece, a hat closes the open one. Keys as in muser-yinse, mostly General MIDI's (36 the kick): OCT- to get there
+
+They are near, not the same: on average 2 dB from muser in third octaves for the struck ones, 2 to 5 for the held ones, 1 to 6 for drums, whose noise has one level an octave.
+Their licences are of many kinds (CC0, CC BY, CC BY-SA, MIT, Apache, Artistic): the page's [licences.txt](https://fm-1.abig.fun/licences.txt) names every source.
+With one piano note the chip is at 25 to 38 %, with six low ones at up to 89 %; fast four-note chords with delay and reverb on can have short gaps.
 
 The voices are shared out over the chip's two cores; if the
 second one fails, the first does it all until power-off. `cloudbeer/pluck` (4 waves and a stereo filter a voice) takes
@@ -102,7 +111,7 @@ CC 118 (audio blocks that came too late since power-on) and CC 117 (how deep the
 
 ## Where things are
 
-The app has room for 568 KB, 6 of them free: the engine, and the 4 wavetables most sounds use (`firmware/tables.txt`). The bank has 276 KB of its
-own (flash 0x97000 to 0xDC000): the sounds, mostly 1 to 2 KB each with their pictures (a choir 13, the piano 13 more), and any other wavetable they need, 31 KB a frame. A firmware update
+The app has room for 568 KB, 4 of them free: the engine, and the 4 wavetables most sounds use (`firmware/tables.txt`). The bank has 276 KB of its
+own (flash 0x97000 to 0xDC000): the sounds, mostly 1 to 4 KB each with their pictures (a sung choir 13), the partials of measured ones, and any other wavetable they need, 31 KB a frame. A firmware update
 leaves the bank alone. A bank only opens in an engine with the same structs and the wavetables it counts on; else, or after a
 transfer cut short, the screen says NO SOUNDS until a bank is sent.

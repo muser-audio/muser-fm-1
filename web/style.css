@@ -1,5 +1,6 @@
 :root { --orange: #f27848; --deep: #c9481b; --ink: #17130f; --paper: #fff6ec; --line: #3a322b; --dim: #b3a698;
   --pad: #7cc4c0; --bass: #e8b93c; --lead: #ee6f8e; --keys: #9fb8f0; --pluck: #a9cf6b; --bell: #d8c3f2; --fx: #d9d2c7;
+  --bow: #d69a6a; --wind: #f0d070; --voice: #f4a8a0; --drum: #8fb4b8;
   --display: "Barlow Semi Condensed", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
   --body: "Barlow", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif; }
 * { box-sizing: border-box; margin: 0; }
@@ -36,6 +37,7 @@ h2 { font-size: 20px; } h3 { font-size: 16px; flex: 1; }
 
 /* a cartridge: the label on top, its contacts at the bottom; in the machine only its contacts' slot is left */
 #library { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(178px, 1fr)); gap: 16px; }
+#more { display: block; margin: 20px auto 0; }
 .cart { background: var(--ink); color: var(--paper); border-radius: 9px 9px 4px 4px; padding: 8px 8px 14px; display: flex; flex-direction: column; position: relative;
   transition: transform .18s cubic-bezier(.3, 1.5, .6, 1), opacity .18s; }
 .cart::after { content: ""; position: absolute; left: 22px; right: 22px; bottom: 0; height: 7px;

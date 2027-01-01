@@ -9,5 +9,5 @@
   "cheat": "https://github.com/muser-audio/muser-fm-1#on-the-fm-1",
   "image": "firmware/card.png",
   "color": "#F27848",
-  "sounds": "licensed: the firmware carries no sounds; the starter set is our own muser-yinse, Apache-2.0. One optional sound on the web page, a grand piano, is measured from Salamander Grand Piano V3 by Alexander Holm, CC BY 3.0"
+  "sounds": "licensed: the firmware carries no sounds; the starter set is our own muser-yinse, Apache-2.0. Optional sounds on the web page are measured from recordings (CC0, CC BY, CC BY-SA, MIT, Apache, Artistic; no samples): every source is named in https://fm-1.abig.fun/licences.txt"
 }
