@@ -39,7 +39,7 @@ typedef struct { float x, y, vx, vy, age, life; uint8_t kind, seed, on; } art_do
 typedef struct { float x, y, age, size, level, held; uint8_t key, seed, on, kind; } art_thing;
 typedef struct {
     const ms_art *art;
-    float p[ART_PARAMS], t, loud, middle, owed[ART_VOICES];      /* middle: about which key is played */
+    float p[ART_PARAMS], t, loud, middle, turn, now, most, bite, mouth, owed[ART_VOICES];      /* middle: about which key is played; turn, mouth: the frame of the one in the middle (spark_hero); now, most: the loudness, quick, and its top */
     uint32_t seen, rng, next_dot, next_ring;
     art_dot dot[120];
     art_thing ring[24], thing[14];

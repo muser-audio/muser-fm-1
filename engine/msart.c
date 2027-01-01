@@ -308,7 +308,7 @@ static void grow(ms_scene *s, uint8_t *fb, float dt, const art_in *in)
     }
     for (i = 0; i < LEN(s->thing); i++) {
         art_thing *q = &s->thing[i];
-        float g, tall, lean, base, tx = 0.0f, ty = 0.0f;
+        float g, left, tall, lean, base, tx = 0.0f, ty = 0.0f;
         int32_t n, k, stage, level;
         if (!q->on)
             continue;
@@ -317,11 +317,14 @@ static void grow(ms_scene *s, uint8_t *fb, float dt, const art_in *in)
         g = clampf(q->age * (0.25f + p[G_RISE] * (3.0f / 255.0f)), 0.0f, 1.0f);
         g = 1.0f - (1.0f - g) * (1.0f - g) * (1.0f - g);
         q->size *= 1.0f - 3.0f * dt;
-        level = 16 - (int32_t)((q->held - p[G_STAY] * 0.1f) * 12.0f);
-        if (level <= 0) {
+        left = 1.0f - (q->held - p[G_STAY] * 0.1f) * (1.0f / 1.6f);          /* its time over: the petals fall, it goes back into the ground */
+        if (left <= 0.0f) {
             q->on = 0;
             continue;
         }
+        left = clampf(left, 0.0f, 1.0f);
+        level = left < 0.25f ? (int32_t)(left * 64.0f) : 16;
+        g *= left * (2.0f - left);
         tall = q->y * g;
         base = ground(s, q->x) + 2.0f;
         lean = ((float)q->seed - 128.0f) * 0.07f + wave(s->t * 0.3f + (float)q->seed * 0.02f) * 9.0f * wind + wave(s->t * 3.0f) * 4.0f * q->size;
@@ -337,8 +340,10 @@ static void grow(ms_scene *s, uint8_t *fb, float dt, const art_in *in)
             if (s->art->n_sprites > 1 && p[G_LEAVES] > 0.0f && k > 6 && k < n - 6 && !((k + q->seed) % (26 - (int32_t)(p[G_LEAVES] * 0.07f))))
                 sprite(fb, s->art, leaf, 0, tx + (((k + q->seed) / 9) & 1 ? 4.0f : -3.0f), ty, level, ((k + q->seed) / 9) & 1 ? 0u : 2u);
         }
-        stage = g < 0.55f ? 0 : g < 0.85f ? 1 : 2 + (int32_t)(s->t * 3.0f + (float)q->seed) % 2;
+        stage = left < 0.9f || g < 0.55f ? 0 : g < 0.85f ? 1 : 2 + (int32_t)(s->t * 3.0f + (float)q->seed) % 2;
         sprite(fb, s->art, q->key % blooms, stage, tx, ty - 1.5f * q->size, level, q->seed & 2u);
+        if (left < 1.0f && left + dt * (1.0f / 1.6f) >= 1.0f)
+            petals(s, tx, ty, 6);
         if (q->kind || (g > 0.85f && dice(s) < p[G_PETALS] * dt * (q->held > 0.0f ? 0.002f : 0.012f))) {
             petals(s, tx, ty, q->kind ? 5u : 1u);
             q->kind = 0;
@@ -386,7 +391,8 @@ static void spark_note(ms_scene *s, uint32_t key, uint32_t n)
 static void spark_hero(ms_scene *s, uint8_t *fb, float bottom)
 {
     const art_sprite *h = &s->art->sprite[s->art->n_sprites - 1u];
-    sprite(fb, s->art, s->art->n_sprites - 1u, h->frames > 1 ? (int32_t)(s->t * (2.0f + 6.0f * s->loud)) % h->frames : 0, 60.0f,
+    int32_t frame = s->p[S_FLOOR] > 0.0f ? (int32_t)s->turn % h->frames : (int32_t)s->mouth;
+    sprite(fb, s->art, s->art->n_sprites - 1u, frame, 60.0f,
            s->p[S_FLOOR] > 0.0f ? bottom - (float)h->h * 0.5f + 2.0f : 60.0f + 2.0f * wave(s->t * 0.25f), 16, 0);
 }
 static void spark(ms_scene *s, uint8_t *fb, float dt, const art_in *in)
@@ -394,6 +400,18 @@ static void spark(ms_scene *s, uint8_t *fb, float dt, const art_in *in)
     const float *p = s->p, pull = (p[S_GRAVITY] - 128.0f) * 1.2f, drag = clampf(1.0f - p[S_DRAG] * (4.0f / 255.0f) * dt, 0.0f, 1.0f), bottom = p[S_FLOOR] > 0.0f ? p[S_FLOOR] * (W / 256.0f) : 200.0f;
     uint32_t i, hero = s->art->n_sprites > 1;
     int32_t y;
+    if (hero) {                                              /* on the floor it turns; in the air its frames open with the sound, first to last */
+        float n = (float)s->art->sprite[s->art->n_sprites - 1u].frames, open;
+        s->turn += dt * (2.0f + 6.0f * s->loud);
+        if (s->turn > 5040.0f)
+            s->turn -= 5040.0f;
+        s->now += (in->loud - s->now) * clampf((in->loud > s->now ? 45.0f : 14.0f) * dt, 0.0f, 1.0f);
+        s->most = s->now > s->most ? s->now : s->most + (0.05f - s->most) * 0.15f * dt;
+        open = (0.35f * s->now / (s->most > 0.05f ? s->most : 0.05f) + 0.75f * s->bite) * n;       /* wide with a note, then nearly to, for as long as it sounds */
+        s->bite *= clampf(1.0f - 8.0f * dt, 0.0f, 1.0f);
+        if (open > s->mouth + 1.25f || open < s->mouth - 0.25f)          /* not to and fro at an edge */
+            s->mouth = (float)(int32_t)clampf(open, s->mouth > 1.0f ? s->mouth - 1.0f : 0.0f, s->mouth + 1.0f < n - 1.0f ? s->mouth + 1.0f : n - 1.0f);
+    }
     ramp(fb, 0, W, 0, 5);
     stars(fb, s, p[S_STARS], W);
     if (p[S_GLOW] > 0.0f) {
@@ -498,6 +516,7 @@ void art_frame(ms_scene *s, uint8_t *fb, float dt, const art_in *in)
         else if (a->scene == ART_GROW)
             grow_note(s, in->v[i].key);
         else
+            s->bite = 1.0f,                                  /* each note opens the mouth anew */
             spark_note(s, in->v[i].key, 3u + (uint32_t)(s->p[S_RATE] * (9.0f / 255.0f)));
     }
     s->seen = last;

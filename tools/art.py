@@ -6,7 +6,7 @@
  "sprites": [{"name": ..., "frames": [["..a..", ...], ...]}, ...]}        a pixel is a colour in hex, . lets through what is behind
 
 water: one sprite, which floats while a note sounds, or falls in (fall: 255). grow: the flowers (frames: bud, half open, open, open), then
-the leaf, then what flies about (2 frames). spark: what the notes throw (its frames: its life), then the one in the middle.
+the leaf, then what flies about (2 frames). spark: what the notes throw (its frames: its life), then the one in the middle (on a floor its frames turn, in the air they open with the sound, like a mouth).
 """
 import json
 import struct
