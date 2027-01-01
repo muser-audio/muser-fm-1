@@ -39,7 +39,8 @@ h2 { font-size: 20px; } h3 { font-size: 16px; flex: 1; }
 .cart.in .size { visibility: hidden; }
 .cart.in::after { background: none; }
 .label { background: var(--hue); color: var(--ink); border-radius: 4px; overflow: hidden; }
-.label svg { display: block; width: 100%; height: 74px; }
+.label svg, .label video { display: block; width: 100%; height: 132px; }
+.label video { object-fit: cover; image-rendering: pixelated; }
 .label .name { padding: 5px 8px 6px; font-size: 18px; line-height: 1.05; background: var(--paper); min-height: 49px; }
 .zh { font: 400 12px/1.3 var(--body); display: block; opacity: .75; margin-top: 2px; }
 .cart .row { margin-top: 8px; gap: 6px; }

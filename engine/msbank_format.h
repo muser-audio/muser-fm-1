@@ -16,7 +16,7 @@
 
 typedef struct { uint32_t magic, layout, bytes, n_sounds, n_tables; } bank_head;
 typedef struct {
-    uint32_t bytes, art;         /* all of it; where its pictures start, 0: none (nothing draws them yet) */
+    uint32_t bytes, art;         /* all of it; where its picture (ms_art) starts, the last thing in it; 0: none */
     uint32_t table[MS_OSC];      /* ids, 0 after the last oscillator */
     char id[40], name[24], macro_name[MS_MACRO][16];
 } bank_sound;

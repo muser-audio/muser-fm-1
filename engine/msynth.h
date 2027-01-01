@@ -63,6 +63,8 @@ typedef struct {
     const ms_lfo *lfo;
     const ms_mod *mod;
     const ms_fx *fx;
+    const void *art;             /* ms_art (msart.h), or 0 */
+    uint32_t art_bytes;
 } ms_patch;
 
 typedef struct { uint8_t stage, before; float level, t, from, before_t; } ms_env_state;

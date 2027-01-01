@@ -1,0 +1,31 @@
+# pictures: ./bank.sh cloudbeer/warm-pad cloudbeer/kalimba cloudbeer/supersaw cloudbeer/acid-bass, then as basic.txt
+wait 600
+expect art 1
+shot art-name.png
+key 7 down
+key 11 down
+wait 1800
+shot art-play.png
+turn K1 8
+wait 100
+shot art-knob.png
+key 7 up
+key 11 up
+turn PRESET 1
+wait 2500
+midi 90 3C 64
+wait 900
+midi 90 48 64
+wait 900
+shot art-grow.png
+# one without a picture has the bars, and back
+turn PRESET 1
+wait 100
+expect art 0
+shot art-none.png
+turn PRESET 1
+wait 2000
+midi 90 24 64
+wait 1200
+expect art 1
+shot art-spark.png

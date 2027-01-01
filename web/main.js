@@ -77,7 +77,15 @@ function cartridge(s) {
   const inside = wanted.some((w) => w.id === s.id), grows = weigh([...wanted, entry(s)]).bytes - weigh(wanted).bytes;
   const li = el("li", { className: `cart${inside ? " in" : ""}`, title: s.about });
   li.style.setProperty("--hue", `var(--${s.kind})`);
-  const label = el("div", { className: "label", innerHTML: picture(s) });        // drawn here, of numbers only
+  const label = el("div", { className: "label", innerHTML: s.picture ? "" : picture(s) });        // drawn here, of numbers only
+  if (s.picture) {                           // its own: still, moving while it is listened to or pointed at
+    const file = `pictures/${s.id.replace("/", ".")}`, film = el("video", { src: `${file}.mp4`, poster: `${file}.png`, muted: true, loop: true, playsInline: true, preload: "none" });
+    film.setAttribute("aria-hidden", "true");
+    if (playing === s.id) film.play().catch(() => {});
+    li.onmouseenter = () => film.play().catch(() => {});
+    li.onmouseleave = () => { if (playing !== s.id) film.pause(); };
+    label.append(film);
+  }
   label.append(el("div", { className: "name" }, s.name, el("span", { className: "zh" }, lang === "zh" ? s.zh : s.id.split("/")[0])));
   const put = el("button", { type: "button", className: "put", textContent: t(inside ? "out" : "put"), disabled: busy, onclick: () => (inside ? take(s.id) : insert(s)) });
   const play = el("button", { type: "button", textContent: playing === s.id ? "■" : "▶", onclick: () => listen(s) });
@@ -89,7 +97,7 @@ function cartridge(s) {
 }
 function drawLibrary() {
   const words = $("find").value.trim().toLowerCase();
-  $("library").replaceChildren(...lib.sounds.filter((s) => (kind === "all" || s.kind === kind) && `${s.name} ${s.zh} ${s.id} ${s.about}`.toLowerCase().includes(words)).map(cartridge));
+  $("library").replaceChildren(...lib.sounds.filter((s) => (kind === "all" || s.kind === kind) && `${s.name} ${s.zh} ${s.id} ${s.about}`.toLowerCase().includes(words)).sort((a, b) => b.picture - a.picture).map(cartridge));
   $("kinds").replaceChildren(...["all", ...KINDS].map((k) => {
     const b = el("button", { type: "button", textContent: t(k === "lead" ? "lead_" : k), onclick: () => { kind = k; drawLibrary(); } });
     b.setAttribute("aria-pressed", k === kind);

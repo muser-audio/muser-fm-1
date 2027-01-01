@@ -1,0 +1,37 @@
+{
+ "scene": "water",
+ "colours": ["#060f1c", "#0a1e31", "#103449", "#195161", "#2c787c", "#1a5564", "#0f394d", "#071b2e", "#06141f", "#4fa9a6", "#7fcabf", "#d5efcc", "#f3ffe6", "#bfe9f2", "#3f8f9c", "#f4fffb"],
+ "set": {
+  "horizon": 98,
+  "sun_x": 76,
+  "sun_y": 112,
+  "sun_size": 70,
+  "stars": 120,
+  "swell": 50,
+  "glints": 90,
+  "hills": 215,
+  "fall": 255,
+  "rings": 255,
+  "drift": 30
+ },
+ "knobs": [
+  {"by": "reverb", "set": "stars", "amount": 135},
+  {"by": "delay", "set": "glints", "amount": 165}
+ ],
+ "sprites": [
+  {
+   "name": "drop",
+   "frames": [
+    [
+     "..d..",
+     "..d..",
+     ".dfd.",
+     ".dfd.",
+     "dffdd",
+     "dfddd",
+     ".ddd."
+    ]
+   ]
+  }
+ ]
+}

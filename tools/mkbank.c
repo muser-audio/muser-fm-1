@@ -72,6 +72,11 @@ int main(int n, char **arg)
             if (p->lfo[k].points)
                 put(p->lfo[k].point, p->lfo[k].points * 8u);
         }
+        if (p->art) {
+            k = at - offset[i];
+            memcpy(out + offset[i] + 4, &k, 4);
+            put(p->art, p->art_bytes);
+        }
         k = at - offset[i];
         memcpy(out + offset[i], &k, 4);
     }

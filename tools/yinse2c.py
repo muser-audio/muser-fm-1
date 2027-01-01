@@ -22,6 +22,8 @@ from pathlib import Path
 
 import numpy as np
 
+import art
+
 MAX = dict(osc=4, unison=7, lfo=6, macros=4, voices=6)
 TOP = 511           # harmonics kept in the brightest rung (muser: 1023); 8 samples a period, 4 in the two brightest rungs
 FILTERS = ["off", "lp12", "lp24", "hp12", "hp24", "bp12", "notch"]
@@ -351,6 +353,10 @@ def convert(root, sound, tables):
     out.append(f"static const ms_mod {c}_mod[] = {{{', '.join(mods) or '{0}'}}};")
     fx = effects(p["effects"], aux, send)
     out.append(f"static const ms_fx {c}_fx[] = {{{', '.join(fx)}}};")
+    picture = Path(__file__).resolve().parent.parent / "art" / f"{sound}.json"
+    drawn = art.pack(picture) if "/" in sound and picture.is_file() else b""
+    if drawn:
+        out.append(f"static const uint32_t {c}_art[] = {{{', '.join(str(int.from_bytes(drawn[i: i + 4], 'little')) + 'u' for i in range(0, len(drawn), 4))}}};")
     fields = {
         "name": json.dumps(name.upper().replace("-", " ")), "id": json.dumps(sound if "/" in sound and not sound.endswith(".json") else f"local/{name}"),
         "macro_name": braces(*(json.dumps(n.upper()) for n in names or [""])),
@@ -363,7 +369,7 @@ def convert(root, sound, tables):
         "cutoff": float(flt["cutoff"]), "resonance": float(flt["resonance"]), "drive": 10 ** (flt["drive_db"] / 20),
         "keytrack": float(flt["keytrack"]),
         "env": braces(*(braces(*map(float, e.values())) for e in envs)),
-        "lfo": f"{c}_lfo", "mod": f"{c}_mod", "fx": f"{c}_fx",
+        "lfo": f"{c}_lfo", "mod": f"{c}_mod", "fx": f"{c}_fx", "art": f"{c}_art" if drawn else "0", "art_bytes": len(drawn),
         "glide": float(voice["glide"]), "gain": 10 ** (p["level_db"] / 20) * 0.35,
         "velocity": float(p["velocity"]), "pitch_bend": float(p["pitch_bend"]),
     }

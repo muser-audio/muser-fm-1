@@ -1,4 +1,5 @@
 #include "msbank.h"
+#include "msart.h"
 #include "msbank_format.h"
 
 static const uint32_t *offsets(const uint8_t *bank) { return (const uint32_t *)(const void *)(bank + sizeof(bank_head)); }
@@ -34,6 +35,12 @@ void ms_bank_load(const uint8_t *bank, uint32_t sound, const ms_named *own, uint
     p->id = s->id;
     for (i = 0; i < MS_MACRO; i++)
         p->macro_name[i] = s->macro_name[i];
+    p->art = 0;                              /* no picture, or one this engine cannot draw: the sound plays all the same */
+    p->art_bytes = 0;
+    if (s->art && !(s->art & 3u) && s->art < s->bytes && art_ok((const void *)((const uint8_t *)s + s->art), s->bytes - s->art)) {
+        p->art = (const uint8_t *)s + s->art;
+        p->art_bytes = s->bytes - s->art;
+    }
     p->osc = to->osc;
     p->lfo = to->lfo;
     p->mod = (const void *)at;

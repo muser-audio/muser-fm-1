@@ -39,7 +39,7 @@ int main(int n, char **arg)
     uint8_t *bank = (uint8_t *)room;
     FILE *f = n > 1 ? fopen(arg[1], "rb") : 0;
     assert(f);
-    uint32_t bytes = (uint32_t)fread(bank, 1, sizeof room, f), i, k, heard = 0;
+    uint32_t bytes = (uint32_t)fread(bank, 1, sizeof room, f), i, k, heard = 0, pictures = 0;
     assert(ms_bank_sounds(bank, bytes, OWN, N_OWN) == sizeof PATCHES / sizeof *PATCHES);
     for (i = 0; i < sizeof PATCHES / sizeof *PATCHES; i++) {
         ms_bank_load(bank, i, OWN, N_OWN, &l);
@@ -56,11 +56,32 @@ int main(int n, char **arg)
         heard += k < sizeof a / sizeof *a;
     }
     assert(heard == i);
+    for (i = 0; i < sizeof PATCHES / sizeof *PATCHES; i++) {        /* a picture that is not right is left out, the sound stays */
+        ms_art *art;
+        uint8_t n_sprites;
+        ms_bank_load(bank, i, OWN, N_OWN, &l);
+        assert(!l.p.art == !PATCHES[i].art);
+        if (!l.p.art)
+            continue;
+        art = (ms_art *)((uint8_t *)room + ((const uint8_t *)l.p.art - (const uint8_t *)room));
+        assert(l.p.art_bytes == PATCHES[i].art_bytes && !memcmp(art, PATCHES[i].art, l.p.art_bytes));
+        n_sprites = art->n_sprites;
+        art->n_sprites = 255;
+        ms_bank_load(bank, i, OWN, N_OWN, &l);
+        assert(!l.p.art && l.p.n_osc == PATCHES[i].n_osc);
+        art->n_sprites = n_sprites;
+        k = art->sprite[0].at;
+        art->sprite[0].at = bytes;
+        ms_bank_load(bank, i, OWN, N_OWN, &l);
+        assert(!l.p.art);
+        art->sprite[0].at = k;
+        pictures++;
+    }
     assert(!ms_bank_sounds(0, 0, OWN, N_OWN));
     assert(!ms_bank_sounds(bank, bytes - 4, OWN, N_OWN));
     assert(!ms_bank_sounds(bank, bytes, OWN, 0));       /* an engine without the wavetables it counts on */
     room[1] ^= 16;
     assert(!ms_bank_sounds(bank, bytes, OWN, N_OWN));   /* an engine with other structs */
-    printf("%u sounds the same\n", i);
+    printf("%u sounds the same, %u pictures\n", (unsigned)(sizeof PATCHES / sizeof *PATCHES), pictures);
     return 0;
 }

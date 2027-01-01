@@ -1,0 +1,155 @@
+{
+ "scene": "spark",
+ "colours": ["#1b1440", "#2d1f63", "#4c2f86", "#7a479f", "#b06ab3", "#8a4f8f", "#5a3272", "#351f55", "#5d3a94", "#8f5cb8", "#c2426e", "#f28bb0", "#ffd3c4", "#f2b84b", "#6b3a2e", "#fff8e6"],
+ "set": {
+  "rate": 45,
+  "speed": 110,
+  "gravity": 112,
+  "spread": 110,
+  "drag": 120,
+  "life": 110,
+  "swirl": 110,
+  "from_y": 170,
+  "stars": 130,
+  "glow": 170,
+  "trail": 0,
+  "floor": 216
+ },
+ "knobs": [
+  {"by": "reverb", "set": "stars", "amount": 125},
+  {"by": "reverb", "set": "life", "amount": 120},
+  {"by": "delay", "set": "swirl", "amount": 145}
+ ],
+ "sprites": [
+  {
+   "name": "star",
+   "frames": [
+    [
+     "..f..",
+     "..f..",
+     "ffcff",
+     ".fcf.",
+     ".f.f."
+    ],
+    [
+     "..c..",
+     "..c..",
+     "ccfcc",
+     ".cfc.",
+     ".c.c."
+    ],
+    [
+     ".....",
+     "..c..",
+     ".cfc.",
+     "..c..",
+     "....."
+    ],
+    [
+     ".....",
+     ".....",
+     "..b..",
+     ".....",
+     "....."
+    ]
+   ]
+  },
+  {
+   "name": "note",
+   "frames": [
+    [
+     "...fff",
+     "...f.f",
+     "...f.f",
+     "...f..",
+     "...f..",
+     ".bbf..",
+     "bbbf..",
+     ".bb..."
+    ]
+   ]
+  },
+  {
+   "name": "two notes",
+   "frames": [
+    [
+     ".fffff",
+     ".f...f",
+     ".f...f",
+     ".f...f",
+     "bb..bb",
+     "bb..bb"
+    ]
+   ]
+  },
+  {
+   "name": "music box",
+   "frames": [
+    [
+     ".............eee.............",
+     ".............eee.............",
+     "............ccccc............",
+     "............c.c.c............",
+     ".............ccc.............",
+     ".........b....b....b.........",
+     "..........bb.aaa.bb..........",
+     "............baaab............",
+     ".............aaa.............",
+     "..........aabbbbbaa..........",
+     ".........aabbbfbbbaa.........",
+     "..........aaaaaaaaa..........",
+     ".............c.c.............",
+     ".............c.c.............",
+     "..............c..............",
+     "..............c..............",
+     "..............b..............",
+     "ddddddddddddddddddddddddddddd",
+     "dbbbbbbbbbbbbbbbbbbbbbbbbbbbd",
+     "daaaaaaaaaaaaaaaaaaaaaaaaaaad",
+     "daaaabaaaaaaaaaaaaaaaaabaaaad",
+     "daaababaaaaaadddaaaaaababaaad",
+     "daabaaabaaaadfffdaaaabaaabaad",
+     "dabaaaaabaaddfffddaabaaaaabad",
+     "daabaaabaaaadfffdaaaabaaabaad",
+     "daaababaaaaaadddaaaaaababaaad",
+     "daaaabaaaaaaaaaaaaaaaaabaaaad",
+     "daaaaaaaaaaaaaaaaaaaaaaaaaaad",
+     "ddddddddddddddddddddddddddddd",
+     ".dd.......................dd."
+    ],
+    [
+     ".............eee.............",
+     ".............eee.............",
+     ".............ccc.............",
+     "............cc.cc............",
+     ".............ccc.............",
+     "...........b..b..b...........",
+     "............baaab............",
+     ".............aaa.............",
+     ".............aaa.............",
+     "...........aabbbaa...........",
+     "..........aabbfbbaa..........",
+     "...........aaaaaaa...........",
+     ".............c.c.............",
+     ".............cc..............",
+     "..............c..............",
+     "..............c..............",
+     "..............b..............",
+     "ddddddddddddddddddddddddddddd",
+     "dbbbbbbbbbbbbbbbbbbbbbbbbbbbd",
+     "daaaaaaaaaaaaaaaaaaaaaaaaaaad",
+     "daaaabaaaaaaaaaaaaaaaaabaaaad",
+     "daaababaaaaaadddaaaaaababaaad",
+     "daabaaabaaaadfffdaaaabaaabaad",
+     "dabaaaaabaaddfffddaabaaaaabad",
+     "daabaaabaaaadfffdaaaabaaabaad",
+     "daaababaaaaaadddaaaaaababaaad",
+     "daaaabaaaaaaaaaaaaaaaaabaaaad",
+     "daaaaaaaaaaaaaaaaaaaaaaaaaaad",
+     "ddddddddddddddddddddddddddddd",
+     ".dd.......................dd."
+    ]
+   ]
+  }
+ ]
+}

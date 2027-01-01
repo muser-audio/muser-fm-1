@@ -1,0 +1,52 @@
+{
+ "scene": "water",
+ "colours": ["#2b1747", "#5c2a5e", "#a63d5e", "#e8674a", "#f9a65a", "#b34a55", "#6a2f57", "#2d1a45", "#3a1c46", "#e58a62", "#f08a4c", "#ffc46b", "#ffe7a6", "#d94f4f", "#5a2340", "#fff6dc"],
+ "set": {
+  "horizon": 138,
+  "sun_x": 150,
+  "sun_y": 62,
+  "sun_size": 130,
+  "stars": 40,
+  "swell": 90,
+  "glints": 130,
+  "hills": 150,
+  "fall": 0,
+  "rings": 255,
+  "drift": 60
+ },
+ "knobs": [
+  {"by": "macro1", "set": "sun_y", "amount": 70},
+  {"by": "macro1", "set": "glints", "amount": 120},
+  {"by": "reverb", "set": "stars", "amount": 215},
+  {"by": "delay", "set": "swell", "amount": 160}
+ ],
+ "sprites": [
+  {
+   "name": "lantern",
+   "frames": [
+    [
+     "...ee...",
+     "..dddd..",
+     ".dbccbd.",
+     ".bcffcb.",
+     ".bcffcb.",
+     ".bccccb.",
+     ".dbbbbd.",
+     "..eeee..",
+     "...ee..."
+    ],
+    [
+     "...ee...",
+     "..dddd..",
+     ".dbbbbd.",
+     ".bcccfb.",
+     ".bcffcb.",
+     ".bcfccb.",
+     ".dbbbbd.",
+     "..eeee..",
+     "...ee..."
+    ]
+   ]
+  }
+ ]
+}

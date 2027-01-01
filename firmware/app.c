@@ -1,6 +1,7 @@
 /* muser on the FM-1: the keys and MIDI play the sounds of the bank in the data area (bank.sh makes it, a computer sends it); PRESET picks one, K1..K4 turn its macros,
  * ALGO its delay, SELECT its reverb, OCT-/OCT+ move the keys */
 #include "msbank.h"
+#include "msart.h"
 #include "tables.h"                          /* TABLES[]: the wavetables in the firmware */
 
 static msynth synth;
@@ -18,6 +19,7 @@ static uint32_t fx_at[2];                    /* where the delay and the reverb a
 static volatile uint16_t ring[32];           /* key << 8 | velocity, 0 = released */
 static volatile uint32_t ring_in, ring_out;
 static volatile uint8_t quiet, asked;        /* asked: a computer wants the load (CC 119) */
+static volatile float peak;                  /* the loudest since the picture last asked */
 static volatile uint8_t last_note, fresh;    /* fresh: a note the screen has not shown */
 
 static void play(uint32_t key, uint32_t velocity)
@@ -101,6 +103,7 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 {
     static float buf[2 * APP_BLOCK], gain;
     float loud = (float)master_q12 * (8388607.0f / 4096.0f);
+    float top;
     uint32_t i;
     if (!nsounds) {
         uint32_t pkt;
@@ -122,8 +125,10 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     midi_in();
     render(buf, n);
     msfx_render(&fx, buf, n);
+    top = peak;
     for (i = 0; i < 2u * n; i++) {
         float x = buf[i], a = x < 0.0f ? -x : x;
+        top = a > top ? a : top;
         if (!(i & 1u))
             gain += (loud - gain) * 0.004f;  /* turning MASTER does not click */
         if (a > 0.7f) {                      /* chords can pass full scale: bend towards it, never beyond */
@@ -133,6 +138,7 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         }
         lr[i] = (int32_t)(x * gain);
     }
+    peak = top;
 }
 void app_panic(void) { quiet = 1; }
 
@@ -144,7 +150,25 @@ static struct {
     uint8_t redraw;
     uint32_t shown, peak;
     int32_t sound;                           /* whose range the octave was set for */
+    const char *tell;                        /* over the picture for a while: what was turned (0: nothing), its value */
+    int32_t value;
+    uint32_t told;
 } ui;
+
+/* the picture of the sound (msart.h), for those that have one */
+#define STRIP 24u                            /* rows of the screen sent at once */
+static ms_scene scene PLAT_POOL;
+static uint32_t picture[ART_SIZE * ART_SIZE / 4] PLAT_POOL;
+static const ms_art *shown_art;              /* 0: the screen has the bars */
+static uint32_t strip_sum[240u / STRIP], lower, drawn;
+
+static void tell(const char *what, int32_t value)
+{
+    ui.tell = what;
+    ui.value = value;
+    ui.told = plat_ms();
+    ui.redraw = 1;
+}
 
 static void to_range(void)                   /* the keys start in the middle of the sound's range */
 {
@@ -153,6 +177,7 @@ static void to_range(void)                   /* the keys start in the middle of 
     off = (synth.p->low + synth.p->high) / 2 - 66;
     ui.octave = (int8_t)clamp((off + (off < 0 ? -6 : 6)) / 12, -3, 2);
     ui.peak = 0;
+    tell("", 0);                             /* its name */
 }
 static void bank_open(void)
 {
@@ -174,6 +199,7 @@ static void bank_close(void)                 /* nothing may read the bank while 
 {
     nsounds = 0;
     load(0);
+    shown_art = 0;
     last_note = 0;
 }
 void app_init(void)
@@ -230,7 +256,7 @@ static void input(void)
     e = (int32_t)((btn & ~ui.btn) >> B_OCTUP & 1u) - (int32_t)((btn & ~ui.btn) >> B_OCTDN & 1u);
     if (e) {
         ui.octave = (int8_t)clamp(ui.octave + e, -3, 2);
-        ui.redraw = 1;
+        tell("OCTAVE", ui.octave);
     }
     if (ui.sound != sound)
         to_range();
@@ -240,13 +266,13 @@ static void input(void)
         if ((e = plat_enc(EN_K1 + (int)k))) {
             int32_t at = (int32_t)(synth.macro[k] * 100.0f + 0.5f) + 2 * e;
             synth.macro[k] = (float)clamp(at, 0, 100) * 0.01f;
-            ui.redraw = 1;
+            tell(synth.p->macro_name[k], clamp(at, 0, 100));
         }
     for (k = 0; k < 2u; k++)
         if ((e = plat_enc(k ? EN_SELECT : EN_ALGO))) {
             int32_t at = (int32_t)(fx.mix[fx_at[k]] * 100.0f + 0.5f) + 2 * e;
             fx.mix[fx_at[k]] = (float)clamp(at, 0, 100) * 0.01f;
-            ui.redraw = 1;
+            tell(k ? "REVERB" : "DELAY", clamp(at, 0, 100));
         }
     ui.keys = keys;
     ui.btn = btn;
@@ -296,10 +322,73 @@ static void draw(void)
     cv_text(10, 4, &FONT_XS, t, C_GRAY);
     cv_blit(0, 210);
 }
+static void shadowed(int32_t x, int32_t y, const felucca_font_t *f, const char *s)
+{
+    cv_text(x + 2, y + 2, f, s, C_BLACK);
+    cv_text(x, y, f, s, C_WHITE);
+}
+/* half of the screen at a time, so 30 pictures a second; the keys are read between the strips */
+static void draw_art(const ms_art *a, uint32_t now)
+{
+    uint32_t i, k, telling = ui.tell && now - ui.told < 1500u;
+    char t[24];
+    if (a != shown_art) {
+        art_open(&scene, a);
+        for (i = 0; i < 240u / STRIP; i++)
+            strip_sum[i] = 0;
+        shown_art = a;
+        drawn = now;
+        lower = 0;
+    }
+    if (!lower) {
+        art_in in;
+        in.loud = peak;
+        peak = 0.0f;
+        for (i = 0; i < MS_MACRO; i++)
+            in.knob[i] = synth.macro[i];
+        in.knob[ART_BY_DELAY] = fx.mix[fx_at[0]];
+        in.knob[ART_BY_REVERB] = fx.mix[fx_at[1]];
+        in.knob[ART_BY_WHEEL] = synth.wheel;
+        for (i = 0; i < ART_VOICES; i++) {
+            in.v[i].key = i < MS_VOICES ? synth.v[i].key : 0;
+            in.v[i].held = i < MS_VOICES ? synth.v[i].held : 0;
+            in.v[i].order = i < MS_VOICES ? synth.v[i].order : 0;
+        }
+        art_frame(&scene, (uint8_t *)picture, (float)(now - drawn) * 0.001f, &in);
+        drawn = now;
+        input();
+    }
+    for (k = lower * (120u / STRIP); k < (lower + 1u) * (120u / STRIP); k++) {
+        int32_t y = -(int32_t)(k * STRIP);
+        uint32_t sum;
+        cv_begin(240, STRIP, C_BLACK);
+        sum = art_strip(a, (uint8_t *)picture, k * (STRIP / 2u), STRIP / 2u, cv_px);
+        if (telling && k >= 192u / STRIP) {
+            if (*ui.tell) {
+                put_int(t, ui.value);
+                shadowed(10, y + 204, &FONT_B, ui.tell);
+                shadowed(230 - text_w(&FONT_B, t), y + 204, &FONT_B, t);
+                sum += (uint32_t)(ui.value + 9) * 16777619u;
+            } else {
+                put_int(put(put_int(t, sound + 1), " / "), nsounds);
+                shadowed(10, y + 194, &FONT_XS, t);
+                shadowed(10, y + 208, &FONT_B, synth.p->name);
+            }
+            sum ^= (uint32_t)(uintptr_t)ui.tell + 1u;
+        }
+        if (sum != strip_sum[k]) {
+            strip_sum[k] = sum;
+            cv_blit(0, k * STRIP);
+        }
+        input();
+    }
+    lower ^= 1u;
+}
 void app_ui_init(void)
 {
     touch_on(1);
     lcd_fill(0, 0, 240, 240, C_BLACK);
+    shown_art = 0;
     ui.redraw = 1;
 }
 void app_frame(void)
@@ -314,6 +403,15 @@ void app_frame(void)
         plat_midi_send(0x0Bu | 0xB0u << 8 | 119u << 16 | (cpu < 127u ? cpu : 127u) << 24, TO_USB);
         cpu = plat_xruns();
         plat_midi_send(0x0Bu | 0xB0u << 8 | 118u << 16 | (cpu < 127u ? cpu : 127u) << 24, TO_USB);
+    }
+    if (synth.p->art && nsounds) {
+        draw_art(synth.p->art, now);
+        return;
+    }
+    if (shown_art) {
+        lcd_fill(0, 0, 240, 240, C_BLACK);
+        shown_art = 0;
+        ui.redraw = 1;
     }
     if (fresh || ui.redraw || now - ui.shown > 500u) {
         fresh = ui.redraw = 0;
@@ -365,6 +463,8 @@ int app_expect(const char *what, int *got)
         *got = ui.octave;
     else if (!strcmp(what, "macro1"))
         *got = (int)(synth.macro[0] * 100.0f + 0.5f);
+    else if (!strcmp(what, "art"))
+        *got = shown_art != 0;
     else if (!strcmp(what, "sounds"))
         *got = nsounds;
     else if (!strcmp(what, "sound"))

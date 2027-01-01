@@ -73,13 +73,14 @@ def main():
     flags = ["cc", "-std=c99", "-O2", f"-I{HERE / 'engine'}", f'-DTABLES_H="{TMP / "tables.h"}"', f'-DPATCH_H="{TMP / "patch.h"}"']
     run(*flags, HERE / "tools/mkbank.c", "-o", TMP / "mkbank")
     run(*flags, HERE / "tools/preview.c", "-o", TMP / "preview")
+    run(*flags, HERE / "tools/show.c", HERE / "engine/msart.c", "-o", TMP / "show")
     bank = run(TMP / "mkbank", "all", stdout=subprocess.PIPE).stdout
     (TMP / "all.bank").write_bytes(bank)
     _, layout, _, n, n_tables = struct.unpack_from("<5I", bank)
     pieces = []
     for at in struct.unpack_from(f"<{n + n_tables}I", bank, 20):
         pieces.append(bank[at: at + struct.unpack_from("<I", bank, at)[0]])
-    for folder in ("sounds", "tables", "clips"):
+    for folder in ("sounds", "tables", "clips", "pictures"):
         (SITE / folder).mkdir()
     made = (TMP / "tables.h").read_text()
     own = [int(x, 16) for x in re.findall(r"\{(0x[0-9a-f]+)u, &own_", made)]
@@ -89,15 +90,23 @@ def main():
         (SITE / "tables" / f"{number:08x}").write_bytes(piece)
         tables[number] = {"bytes": len(piece), "crc": zlib.crc32(piece)}
 
+    def notes(kind):
+        return ("".join(f"{t} {k} {v}\n" for t, k, v in PHRASES[kind]) + f"{PHRASES[kind][-1][0] + 1.4} 0 0\n").encode()
+
+    def show(i, kind, to):                   # the picture as it moves with the clip, and a still of its middle
+        film = run(TMP / "show", TMP / "all.bank", i, input=notes(kind), stdout=subprocess.PIPE).stdout
+        raw = ["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "240x240", "-r", 30, "-i", "-"]
+        run(*raw, "-c:v", "libx264", "-crf", 20, "-pix_fmt", "yuv420p", "-movflags", "+faststart", f"{to}.mp4", input=film)
+        middle = len(film) // 172800 * 6 // 10 * 172800
+        run(*raw, "-frames:v", 1, f"{to}.png", input=film[middle: middle + 172800])
+
     def clip(i, kind, to):
-        phrase = PHRASES[kind]
-        said = "".join(f"{t} {k} {v}\n" for t, k, v in phrase) + f"{phrase[-1][0] + 1.4} 0 0\n"
-        x = np.frombuffer(run(TMP / "preview", TMP / "all.bank", i, input=said.encode(), stdout=subprocess.PIPE).stdout, "<f4").reshape(-1, 2)
+        x = np.frombuffer(run(TMP / "preview", TMP / "all.bank", i, input=notes(kind), stdout=subprocess.PIPE).stdout, "<f4").reshape(-1, 2)
         fade = np.minimum(1, np.arange(len(x))[::-1] / 13230)[:, None]
         x = x * fade * 0.7 / max(abs(x).max(), 1e-3)
         run("ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", 44100, "-ac", 2, "-i", "-", "-c:a", "libopus", "-b:a", "64k", to, input=x.astype("<f4").tobytes())
 
-    sounds, jobs = [], []
+    sounds, jobs, films = [], [], []
     for i, piece in enumerate(pieces[:n]):
         ident = piece[24:64].split(b"\0")[0].decode()
         doc = json.loads((ROOT / "instruments/synth" / ident / f"{ident.split('/')[1]}.yinse.json").read_text())
@@ -106,12 +115,16 @@ def main():
         (SITE / "sounds" / stem).write_bytes(piece)
         kind = doc["kind"] if doc.get("kind") in PHRASES else sys.exit(f"site: {ident}: no clip for kind {doc.get('kind')!r}")
         jobs.append((i, kind, SITE / "clips" / f"{stem}.ogg"))
+        drawn = struct.unpack_from("<I", piece, 4)[0] != 0
+        if drawn:
+            films.append((i, kind, SITE / "pictures" / stem))
         used = [t for t in dict.fromkeys(struct.unpack_from("<4I", piece, 8)) if t]
         sounds.append({"id": ident, "name": piece[64:88].split(b"\0")[0].decode(), "zh": doc.get("zh", ""), "about": doc.get("description", ""),
                        "kind": kind, "license": meta.get("license") or doc.get("license") or "", "bytes": len(piece), "crc": zlib.crc32(piece),
-                       "tables": used, "starter": i < len(starter)})
+                       "tables": used, "picture": drawn, "starter": i < len(starter)})
     with ThreadPoolExecutor(8) as pool:
         list(pool.map(lambda job: clip(*job), jobs))
+        list(pool.map(lambda film: show(*film), films))
     app = (HERE / "firmware/app.h").read_text()
     engine = {"package": "muser.fwsc", "product": about.get("identity") or "FM-1_8700", "version": about.get("version", ""), "muser": re.search(r'"muser=(\d+);', app)[1],
               "tablesTag": re.search(r'TABLES_TAG "(\w+)"', made)[1], "layout": layout, "tables": own, "room": ROOM}

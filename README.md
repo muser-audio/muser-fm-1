@@ -29,8 +29,15 @@ A page installs the engine and manages the sounds: connect the FM-1 over USB, pl
     python3 tools/serve.py                        # http://127.0.0.1:8791, on this computer only; --sim: with the simulator for an FM-1
     ./bank.sh && bun test ./tests/bank.test.js
 
-Its library is `firmware/sounds.txt` (also the starter set) and `firmware/library.txt`. `bank_sound.art` in the bank's format is
-kept for each sound's pictures; nothing draws them yet, and the page shows a figure made from the name.
+Its library is `firmware/sounds.txt` (also the starter set) and `firmware/library.txt`. A sound
+without a picture has a figure made from its name.
+
+## The pictures
+
+A sound can have a picture that lives from what is played: `art/OWNER/NAME.json`, 0.2 to 2 KB in the bank. It is data only: one of
+three scenes of the engine (`water`, `grow`, `spark`: `engine/msart.c`), 16 colours, settings, what the knobs do to them, and little
+pixel drawings. `tools/art.py` says what is in the file. The FM-1 draws it at 120 x 120 pixels, twice as large, 30 times a second;
+a sound without one has the bars. `tools/show.c` makes a film of one on the computer, `firmware/tests/art.txt` tests them in the simulator.
 
 ## What the engine plays
 
