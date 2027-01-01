@@ -1,6 +1,6 @@
 # muser-fm1
 
-muser's wavetable synth on the M-VAVE FM-1: sounds from [muser-yinse](../muser-yinse), 55 in one bank (`firmware/sounds.txt`).
+muser's wavetable synth on the M-VAVE FM-1: sounds from [muser-yinse](https://github.com/muser-audio/muser-yinse), 55 in one bank (`firmware/sounds.txt`). The scripts expect it beside this repository (or `YINSE_ROOT`).
 The firmware is the engine; the sounds are a file beside it in the flash, replaced over USB without touching the firmware.
 
 - `engine/`: the synth in C (single precision, no heap, no libm), after `muser-engine/src/yinse_synth.rs`
