@@ -277,7 +277,9 @@ def convert(root, sound, tables):
         other = p["osc"][frm]
         ratio = 2 ** (other.get("octave", 0.0) - o["octave"] + (other.get("semi", 0.0) - o["semi"]) / 12)
         oscs[i] = braces(*first, bool(wired or warp or i in needed), frm, i in needed, bool(o["sync"]), warp,
-                         float(o["fm"]), float(o["ring"]), float(o["am"]), amount, ratio, rows)
+                         float(o["fm"]), float(o["ring"]), float(o["am"]), amount, ratio, f"{c}_seat_{i}")
+        out.append(f"static const ms_seat {c}_seat_{i}[] = {rows};")
+    out.append(f"static const ms_osc {c}_osc[] = {{{', '.join(oscs) or '{0}'}}};")
 
     sub = take("sub", p["sub"], wave="sine", level=0.0, octave=-1.0)
     only("sub", sub, wave="sine")
@@ -309,6 +311,7 @@ def convert(root, sound, tables):
         start = chaos_start(i) if l["shape"] == "chaos" else (0.0,) * 4
         lfos.append(braces(len(SHAPES) if points else SHAPES.index(l["shape"]), l["retrigger"], l["bipolar"], l["once"], points, *(float(l[k]) for k in ("rate", "delay", "rise", "phase")),
                            braces(*map(float, start)), f"{c}_lfo_{i}" if points else "0"))
+    out.append(f"static const ms_lfo {c}_lfo[] = {{{', '.join(lfos) or '{0}'}}};")
     macros = [take("macros", m, name="", value=0.0) for m in p["macros"]]
     names = [m["name"] for m in macros]
 
@@ -350,12 +353,12 @@ def convert(root, sound, tables):
         "n_osc": len(oscs), "n_env": 3, "n_lfo": len(lfos), "n_mod": len(mods), "n_macro": len(macros), "n_fx": len(fx),
         "voices": voices, "mono": voice["mono"], "legato": voice["legato"], "stereo": stereo,
         "low": p["range"][0], "high": p["range"][1], "filter": FILTERS.index(flt["model"]),
-        "order": braces(*order), "osc": braces(*oscs),
+        "order": braces(*order), "osc": f"{c}_osc",
         "sub_level": float(sub["level"]), "sub_semis": 12.0 * sub["octave"], "noise_level": float(noise["level"]), "pink": noise["color"] == "pink",
         "cutoff": float(flt["cutoff"]), "resonance": float(flt["resonance"]), "drive": 10 ** (flt["drive_db"] / 20),
         "keytrack": float(flt["keytrack"]),
         "env": braces(*(braces(*map(float, e.values())) for e in envs)),
-        "lfo": braces(*lfos or ["{0}"]), "mod": f"{c}_mod", "fx": f"{c}_fx",
+        "lfo": f"{c}_lfo", "mod": f"{c}_mod", "fx": f"{c}_fx",
         "glide": float(voice["glide"]), "gain": 10 ** (p["level_db"] / 20) * 0.35,
         "velocity": float(p["velocity"]), "pitch_bend": float(p["pitch_bend"]),
     }

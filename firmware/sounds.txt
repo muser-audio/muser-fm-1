@@ -1,22 +1,61 @@
-# the sounds in the firmware, in the order PRESET goes through them (chaos-lead: its own 372 KB wavetable does not fit beside these)
+# the sounds in the firmware, in the order PRESET goes through them. They share 4 wavetables; these convert too, but their own
+# wavetable does not fit beside those: chaos-lead endless-fall endless-rise evolving-pad fractal-pad hollow-lead prime-organ wobble-bass
+# plucks and keys
 cloudbeer/pluck
 cloudbeer/arp-pluck
+cloudbeer/synth-harp
 cloudbeer/reverse-keys
+cloudbeer/soft-keys
+cloudbeer/poly-keys
+cloudbeer/clav-keys
+cloudbeer/pwm-keys
+cloudbeer/rave-stab
+cloudbeer/analog-brass
+# bells and mallets
+cloudbeer/fm-bell
+cloudbeer/golden-bell
+cloudbeer/tubular-bell
+cloudbeer/ring-bell
+cloudbeer/kalimba
+cloudbeer/marimba-synth
+cloudbeer/music-box
+cloudbeer/water-drops
+cloudbeer/bouncing-marble
+# leads
 cloudbeer/supersaw
+cloudbeer/hoover
+cloudbeer/sync-lead
+cloudbeer/chip-lead
+cloudbeer/feedback-lead
 cloudbeer/glide-lead
 cloudbeer/whistle-lead
+cloudbeer/funk-worm
+# pads
 cloudbeer/warm-pad
-cloudbeer/analog-brass
-cloudbeer/rave-stab
-cloudbeer/organ-bass
+cloudbeer/choir-pad
+cloudbeer/pwm-pad
+cloudbeer/pure-chord
+cloudbeer/dark-drone
+cloudbeer/bottle-choir
+cloudbeer/trance-gate
+# basses
 cloudbeer/restless-bass
 cloudbeer/rubber-bass
 cloudbeer/reese-bass
 cloudbeer/acid-bass
 cloudbeer/round-bass
-cloudbeer/funk-worm
+cloudbeer/organ-bass
+cloudbeer/fm-bass
+cloudbeer/growl-bass
+cloudbeer/octave-bass
+cloudbeer/sync-sweep-bass
 cloudbeer/808-sub
 cloudbeer/808-bass
 cloudbeer/808-punch
-cloudbeer/sub-boom
+# effects
+cloudbeer/laser
+cloudbeer/siren
 cloudbeer/riser
+cloudbeer/downer
+cloudbeer/sub-boom
+cloudbeer/heartbeat

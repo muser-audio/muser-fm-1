@@ -37,7 +37,7 @@ typedef struct {
     uint8_t cross;               /* warped, or has to do with another oscillator: rendered by cross(), not wave() */
     uint8_t from, needed, sync, warp;                /* from: the one that modulates it; needed: it modulates one itself */
     float fm, ring, am, warp_amount, ratio;          /* fm in turns; ratio: the pitch of `from` over its own */
-    ms_seat seat[MS_UNISON];
+    const ms_seat *seat;         /* one for each unison voice */
 } ms_osc;
 typedef struct { float attack, hold, decay, sustain, release, curve; } ms_env;
 typedef struct {
@@ -53,12 +53,12 @@ typedef struct {
     float macro[MS_MACRO];
     uint8_t n_osc, n_env, n_lfo, n_mod, n_macro, n_fx, voices, mono, legato, stereo, low, high, filter;
     uint8_t order[MS_OSC];       /* which oscillator first: one that modulates before the one it does that to */
-    ms_osc osc[MS_OSC];
+    const ms_osc *osc;
     float sub_level, sub_semis, noise_level;
     uint8_t pink;
     float cutoff, resonance, drive, keytrack;
     ms_env env[MS_ENV];
-    ms_lfo lfo[MS_LFO];
+    const ms_lfo *lfo;
     const ms_mod *mod;
     const ms_fx *fx;
     float glide, gain, velocity, pitch_bend;

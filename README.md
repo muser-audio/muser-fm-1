@@ -1,6 +1,6 @@
 # muser-fm1
 
-muser's wavetable synth on the M-VAVE FM-1: sounds from [muser-yinse](../muser-yinse), 21 in one firmware (`firmware/sounds.txt`).
+muser's wavetable synth on the M-VAVE FM-1: sounds from [muser-yinse](../muser-yinse), 53 in one firmware (`firmware/sounds.txt`).
 
 - `engine/`: the synth in C (single precision, no heap, no libm), after `muser-engine/src/yinse_synth.rs`
 - `tools/yinse2c.py`: sounds as C tables. What the engine cannot play is an error, never left out quietly
@@ -20,13 +20,16 @@ by the digest in fm1-base's `tools/toolchain.lock`.
 
 ## What the engine plays
 
-3 wavetable oscillators (unison up to 7), sine sub, white noise, the clean filters (`lp12` `lp24` `hp12` `hp24` `bp12`
-`notch`) with drive, 3 envelopes, 2 LFOs (`chaos` too), the modulation matrix, 4 macros, glide and legato, delay, reverb and chorus, up to 6 voices. The voices are shared out over the chip's two cores; if the
+4 wavetable oscillators (unison up to 7; FM, ring, AM and sync between them; the `sync` and `squeeze` warps), sine sub, white
+and pink noise, the clean filters (`lp12` `lp24` `hp12` `hp24` `bp12` `notch`) with drive, 3 envelopes, 6 LFOs (`chaos` and drawn
+ones too), the modulation matrix, 4 macros, glide and legato, delay, reverb, chorus, a send to an aux reverb, up to 6 voices.
+Not yet: several layers, partials, body, join, drift, samples, the other warps and filters, `wander` and `step` LFOs, arpeggiator,
+the other effects. Beats are turned into seconds at 120 BPM. 61 of muser-yinse's 129 synth sounds convert.
+
+The voices are shared out over the chip's two cores; if the
 second one fails, the first does it all until power-off. `cloudbeer/pluck` (4 waves and a stereo filter a voice) takes
 12 % with no note, 27 % with 2, 43 % with 4 and 58 % with 6, and 10 %
 more with delay and reverb on (`uv run tests/load.py 6`).
-Not yet: warp, FM / ring / sync, partials, samples, body, the other filters, layers, arpeggiator, the other effects. Beats are
-turned into seconds at 120 BPM.
 
 ## On the FM-1
 
