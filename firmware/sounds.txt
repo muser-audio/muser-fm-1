@@ -1,0 +1,22 @@
+# the sounds in the firmware, in the order PRESET goes through them (chaos-lead: its own 372 KB wavetable does not fit beside these)
+cloudbeer/pluck
+cloudbeer/arp-pluck
+cloudbeer/reverse-keys
+cloudbeer/supersaw
+cloudbeer/glide-lead
+cloudbeer/whistle-lead
+cloudbeer/warm-pad
+cloudbeer/analog-brass
+cloudbeer/rave-stab
+cloudbeer/organ-bass
+cloudbeer/restless-bass
+cloudbeer/rubber-bass
+cloudbeer/reese-bass
+cloudbeer/acid-bass
+cloudbeer/round-bass
+cloudbeer/funk-worm
+cloudbeer/808-sub
+cloudbeer/808-bass
+cloudbeer/808-punch
+cloudbeer/sub-boom
+cloudbeer/riser

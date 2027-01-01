@@ -17,7 +17,7 @@ turn K1 5
 wait 30
 expect macro1 70
 turn ALGO 5
-turn PRESET 10
+turn SELECT 10
 wait 30
 expect delay 10
 expect reverb 20
@@ -36,3 +36,18 @@ wait 50
 midi B0 7B 00
 wait 30
 expect sounding 0
+# the next sounds: nothing sounds on, its own effects and octave, round from the first to the last
+midi 90 30 64
+wait 50
+turn PRESET 1
+wait 50
+expect sound 1
+expect sounding 0
+expect delay 22
+midi C0 00 00
+wait 50
+expect sound 0
+turn PRESET -1
+wait 50
+expect sound 1
+shot sound.png

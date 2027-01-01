@@ -13,8 +13,8 @@ int main(void)
     unsigned at = 0, frame, key;
     char what[8];
     float x;
-    ms_init(&s, &PATCH);
-    msfx_init(&fx, PATCH.fx, PATCH.n_fx);
+    ms_init(&s, &PATCHES[0]);
+    msfx_init(&fx, PATCHES[0].fx, PATCHES[0].n_fx);
     while (scanf("%u %7s %u %f", &frame, what, &key, &x) == 4) {
         while (at < frame) {
             unsigned n = frame - at < 256 ? frame - at : 256;

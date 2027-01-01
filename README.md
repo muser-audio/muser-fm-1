@@ -1,16 +1,16 @@
 # muser-fm1
 
-muser's wavetable synth on the M-VAVE FM-1: one sound from [muser-yinse](../muser-yinse) per firmware.
+muser's wavetable synth on the M-VAVE FM-1: sounds from [muser-yinse](../muser-yinse), 21 in one firmware (`firmware/sounds.txt`).
 
 - `engine/`: the synth in C (single precision, no heap, no libm), after `muser-engine/src/yinse_synth.rs`
-- `tools/yinse2c.py`: a sound as a C table. What the engine cannot play is an error, never left out quietly
+- `tools/yinse2c.py`: sounds as C tables. What the engine cannot play is an error, never left out quietly
 - `firmware/`: the FM-1 app, on [fm1-base](https://github.com/charlesvestal/fm1-base) (fetched by `build.sh`, MPL-2.0)
 - `tests/`: the same notes on muser and on the C engine, compared
 
 ## Build and check
 
-    ./build.sh cloudbeer/restless-bass            # firmware/build/muser.fwsc
-    ./build.sh cloudbeer/restless-bass --host     # the simulator
+    ./build.sh                                    # the sounds of firmware/sounds.txt: firmware/build/muser.fwsc
+    ./build.sh cloudbeer/restless-bass cloudbeer/arp-pluck --host     # the simulator
     firmware/build/host/muser_host firmware/tests/basic.txt firmware/build/host
     uv run tests/compare.py ../muser-yinse cloudbeer/restless-bass
 
@@ -30,6 +30,10 @@ turned into seconds at 120 BPM.
 
 ## On the FM-1
 
-K1..K4 turn the sound's macros, ALGO the delay and PRESET the reverb (every sound has both, at 0 if it does not ask for them), OCT- / OCT+ move the keys, MASTER is the volume. MIDI comes in over USB and the TRS jack:
+PRESET picks the sound (so does a MIDI program change), K1..K4 turn its macros, ALGO its delay and SELECT its reverb (every sound
+has both, at 0 if it does not ask for them), OCT- / OCT+ move the keys, MASTER is the volume. MIDI comes in over USB and the TRS jack:
 notes, pitch bend (2 semitones), modulation wheel, channel pressure, CC 94 (delay) and CC 91 (reverb). CC 119 asks for the load: the answer is CC 119 (CPU, %)
 and CC 118 (audio blocks that came too late since power-on).
+
+The app has room for about 568 KB. Wavetables take most of it (31 KB a frame) and sounds share them: with its table there
+already, one more sound is about 1 KB.

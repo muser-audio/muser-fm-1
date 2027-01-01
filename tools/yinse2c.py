@@ -3,9 +3,9 @@
 # requires-python = ">=3.11"
 # dependencies = ["numpy"]
 # ///
-"""Turn a muser synth sound into a C table for engine/msynth.c.
+"""Turn muser synth sounds into C tables for engine/msynth.c: PATCHES[], in the order given; wavetables they share go in once.
 
-    uv run tools/yinse2c.py YINSE_ROOT cloudbeer/restless-bass > firmware/patch.h      (or the path of a .yinse.json)
+    uv run tools/yinse2c.py YINSE_ROOT cloudbeer/restless-bass ... > firmware/patch.h      (or the path of a .yinse.json)
 
 VOICES=3 in the environment allows fewer voices than the sound asks for. Anything the engine does not play is an error, never left out quietly.
 """
@@ -194,7 +194,8 @@ def effects(chain):
     return out
 
 
-def convert(root, sound):
+def convert(root, sound, tables):
+    """(C code before the patch, the patch itself); tables: wavetable -> (C name, C code), filled in here"""
     file = Path(sound)
     if re.fullmatch(r"[\w-]+/[\w-]+", sound):
         file = root / "instruments/synth" / sound / f"{file.name}.yinse.json"
@@ -208,9 +209,9 @@ def convert(root, sound):
         if len(p[k]) > MAX[k]:
             die(f"{k}: {len(p[k])}, the FM-1 engine has {MAX[k]}")
     c = "y_" + re.sub(r"\W", "_", name)
-    out = [f"/* {sound}, by tools/yinse2c.py: do not edit */", "#pragma once", '#include "msynth.h"']
+    out = []
 
-    oscs, stereo, used = [], False, {}
+    oscs, stereo, waves = [], False, 0
     for i, o in enumerate(p["osc"]):
         at = f"osc[{i}]"
         o = take(at, o, table="", position=0.0, reverse=False, level=0.0, pan=0.0, octave=0.0, semi=0.0, fine=0.0, unison={},
@@ -222,12 +223,16 @@ def convert(root, sound):
             die(f"{at}.unison.voices: {u['voices']}, the FM-1 engine has {MAX['unison']}")
         if o["table"] not in p["tables"]:
             die(f"{at}: no table {o['table']!r}")
-        t = used.setdefault(o["table"], f"{c}_table_{len(used)}")
+        spec = json.dumps(p["tables"][o["table"]])
+        if spec not in tables:
+            t = f"table_{len(tables)}"
+            tables[spec] = t, table_c(t, read_table(root, p["tables"][o["table"]]))
+        t = tables[spec][0]
+        waves += u["voices"]
         rows = seats(u, o["pan"])
         stereo |= any(abs(left - right) > 1e-9 for _, left, right in rows)
         oscs.append(braces(f"&{t}", o["position"], o["level"], 12 * o["octave"] + o["semi"] + o["fine"] / 100, u["detune"],
                            o["phase"] % 1, o["random_phase"], u["voices"], braces(*(braces(*map(float, r)) for r in rows))))
-    out += [table_c(t, read_table(root, p["tables"][k])) for k, t in used.items()]
 
     sub = take("sub", p["sub"], wave="sine", level=0.0, octave=-1.0)
     only("sub", sub, wave="sine")
@@ -275,7 +280,8 @@ def convert(root, sound):
         only(f"mod[{i}]", m, curve=0.0)
         mods.append(braces(source(m["source"]), source(m["via"]) if m["via"] else "MS_S_ONE", target(m["target"]), float(m["amount"])))
     voice = take("voice", p["voice"], polyphony=8, mono=False, legato=False, glide=0.0)
-    voices = 1 if voice["mono"] else max(1, min(voice["polyphony"], MAX["voices"], int(os.environ.get("VOICES", MAX["voices"]))))
+    # shortcut: more than 12 waves a voice, 5 voices (supersaw with 6, delay and reverb: 97 %); weigh the parts once sounds get heavier
+    voices = 1 if voice["mono"] else max(1, min(voice["polyphony"], MAX["voices"] - (waves > 12), int(os.environ.get("VOICES", MAX["voices"]))))
     if not voice["mono"] and voices < voice["polyphony"]:
         print(f"{name}: polyphony {voice['polyphony']} -> {voices}", file=sys.stderr)
 
@@ -299,11 +305,13 @@ def convert(root, sound):
         "velocity": float(p["velocity"]), "pitch_bend": float(p["pitch_bend"]),
     }
     body = ",\n".join(f"    .{k} = {v if isinstance(v, str) else int(v) if isinstance(v, (bool, int)) else f32(v)}" for k, v in fields.items())
-    out.append(f"static const ms_patch PATCH = {{\n{body}\n}};")
-    return "\n".join(out) + "\n"
+    return "\n".join(out), f"{{   /* {sound} */\n{body}\n}}"
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
+    if len(sys.argv) < 3:
         sys.exit(__doc__)
-    print(convert(Path(sys.argv[1]), sys.argv[2]), end="")
+    tables = {}
+    parts = [convert(Path(sys.argv[1]), sound, tables) for sound in sys.argv[2:]]
+    print("/* by tools/yinse2c.py: do not edit */", "#pragma once", '#include "msynth.h"', *(code for _, code in tables.values()),
+          *(before for before, _ in parts), "static const ms_patch PATCHES[] = {\n" + ",\n".join(patch for _, patch in parts) + "};", sep="\n")
