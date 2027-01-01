@@ -27,7 +27,7 @@ import art
 MAX = dict(osc=4, unison=7, lfo=6, macros=4, voices=6)
 TOP = 511           # harmonics kept in the brightest rung (muser: 1023); 8 samples a period, 4 in the two brightest rungs
 FILTERS = ["off", "lp12", "lp24", "hp12", "hp24", "bp12", "notch"]
-FX_RAM, CHORUS_LEN, TEMPO = 57344, 2048, 120        # engine/msfx.h; beats are turned into seconds here
+FX_RAM, CHORUS_LEN, TEMPO = 57344, 2048, 120        # engine/msfx.h (that has room for one more chorus: mstweak.c); beats are turned into seconds here
 SHAPES = ["sine", "triangle", "saw_up", "saw_down", "square", "chaos"]
 WARPS = ["", "sync", "squeeze"]
 INFO = {"format", "version", "name", "zh", "description", "kind", "source", "license"}

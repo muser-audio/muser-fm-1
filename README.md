@@ -14,9 +14,10 @@ The firmware is the engine; the sounds are a file beside it in the flash, replac
     ./bank.sh                                     # the sounds of firmware/sounds.txt: bank/sounds.bank
     ./bank.sh cloudbeer/fractal-pad --send        # only this one, and into the connected FM-1 (the sound stops meanwhile)
     uv run tests/compare.py ../muser-yinse cloudbeer/restless-bass       # the engine against muser
-    cc -std=c99 -fsanitize=address,undefined -Iengine tests/bank.c -o bank/test && bank/test bank/sounds.bank
+    cc -std=c99 -fsanitize=address,undefined -Iengine tests/bank.c engine/msart.c -o bank/test && bank/test bank/sounds.bank
+    cc -std=c99 -fsanitize=address,undefined -Iengine tests/play.c engine/msart.c -o bank/play && bank/play bank/sounds.bank
 
-`tests/bank_sim.py` says how to run the firmware in the simulator. The firmware needs Docker, JieLi's Linux toolchain (`third_party/fm1-base/tools/get_toolchain.sh`) and three files of the AC79 SDK
+`tests/bank_sim.py` says how to run the firmware in the simulator (`firmware/tests/buttons.txt`: the buttons). The firmware needs Docker, JieLi's Linux toolchain (`third_party/fm1-base/tools/get_toolchain.sh`) and three files of the AC79 SDK
 (`third_party/fm1-base/bsp/tools/get_sdk.sh`). When gcr.io is out of reach, set `JIELI_DOCKER_IMAGE` to the same image on a mirror,
 by the digest in fm1-base's `tools/toolchain.lock`.
 
@@ -55,13 +56,35 @@ more with delay and reverb on (`uv run tests/load.py 6`).
 ## On the FM-1
 
 PRESET picks the sound (so does a MIDI program change), K1..K4 turn its macros, ALGO its delay and SELECT its reverb (every sound
-has both, at 0 if it does not ask for them), OCT- / OCT+ move the keys, MASTER is the volume. MIDI comes in over USB and the TRS jack:
+has both, at 0 if it does not ask for them), OCT- / OCT+ move the keys, MASTER is the volume.
+
+These buttons open a page, where K1..K4 are what the screen says; the same button or HOME goes back to the picture:
+
+| | K1 | K2 | K3 | K4 |
+|---|---|---|---|---|
+| ENV | attack | decay | sustain | release |
+| EDIT | cutoff | resonance | drive | level |
+| LFO | vibrato | its speed | wobble (of the filter, or the level) | its speed |
+| FX | delay time | repeats | reverb time | chorus |
+| ARP | mode | rate | octaves | hold (also without the arpeggiator) |
+| GLO | key | scale | tempo | chord |
+
+- ARP held turns the arpeggiator on and off
+- SAVE keeps the sound as it is turned now (120 sounds at most), and the ARP and GLO pages, over power-off; held for a second, the sound is as it was made
+- SEL held shows 16 favourites: a white key picks one; held, it keeps the sound that is playing there
+- HOME shows the four macros and the load; held, silence
+- PLAY, REC and SEQ do nothing yet
+
+With a scale its keys glow, and a key outside it plays the nearest one below. A chord is made of the notes of the scale. With everything turned up
+the heaviest sounds are too much for 6 notes: such a sound then has a voice or two less until it is chosen again.
+
+MIDI comes in over USB and the TRS jack:
 notes, pitch bend (2 semitones), modulation wheel, channel pressure, CC 94 (delay) and CC 91 (reverb). CC 119 asks for the load: the answer is CC 119 (CPU, %)
 and CC 118 (audio blocks that came too late since power-on).
 
 ## Where things are
 
-The app has room for 568 KB: the engine, and the 4 wavetables most sounds use (`firmware/tables.txt`). The bank has 276 KB of its
+The app has room for 568 KB, 17 of them free: the engine, and the 4 wavetables most sounds use (`firmware/tables.txt`). The bank has 276 KB of its
 own (flash 0x97000 to 0xDC000): the sounds, half a KB each, and any other wavetable they need, 31 KB a frame. A firmware update
 leaves the bank alone. A bank only opens in an engine with the same structs and the wavetables it counts on; else, or after a
 transfer cut short, the screen says NO SOUNDS until a bank is sent.

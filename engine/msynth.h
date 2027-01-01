@@ -83,6 +83,8 @@ typedef struct {
 typedef struct {                 /* what moves with time for all voices alike; each core walks its own copy through a block */
     uint32_t rng;
     float macro[MS_MACRO], wheel, pressure;
+    float vibrato, vibrato_at, wobble, wobble_at;      /* now: semitones, 0..1; where in their turn */
+    uint32_t chunk;
     float free_lfo[MS_LFO], chaos[MS_LFO][3], chaos_a[MS_LFO], chaos_b[MS_LFO], chaos_at[MS_LFO];
 } ms_now;
 typedef struct {
@@ -91,6 +93,7 @@ typedef struct {
     uint32_t order;
     float macro[MS_MACRO], wheel, pressure;          /* set these; the sound follows within some milliseconds */
     float bend;                                      /* semitones */
+    float vibrato, vibrato_rate, wobble, wobble_rate;                /* over the sound's own: semitones, Hz; how far the filter (or, without one, the level) goes down, 0..1, Hz */
     ms_now now;
     uint32_t part_of[2];                             /* the voices each part renders, a bit for each */
     float over[2][2][2 * MS_BLOCK];                  /* part, channel: twice the output rate */

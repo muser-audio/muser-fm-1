@@ -16,4 +16,6 @@ typedef struct {                 /* the sound being played: what points somewher
 
 /* how many sounds are in it; 0: no bank, one for another engine, or one with a wavetable neither side has */
 uint32_t ms_bank_sounds(const uint8_t *bank, uint32_t bytes, const ms_named *own, uint32_t n_own);
+const char *ms_bank_name(const uint8_t *bank, uint32_t sound);
+const char *ms_bank_id(const uint8_t *bank, uint32_t sound);             /* owner/name */
 void ms_bank_load(const uint8_t *bank, uint32_t sound, const ms_named *own, uint32_t n_own, ms_loaded *to);   /* sound: below ms_bank_sounds */

@@ -4,7 +4,7 @@
 #include <stdint.h>
 
 #define MS_FX 4
-#define MS_FX_RAM 57344          /* floats for all the delay lines of a chain; tools/yinse2c.py checks that it is enough */
+#define MS_FX_RAM 61440          /* floats for all the delay lines of a chain; tools/yinse2c.py checks that a sound fits and leaves room for one more chorus */
 #define MS_CHORUS_LEN 2048       /* per side, a power of two */
 
 enum { MS_X_DELAY, MS_X_REVERB, MS_X_CHORUS };
@@ -22,9 +22,11 @@ typedef struct {
     uint32_t n;
     float mix[MS_FX];            /* set these, 0..1 */
     struct { ms_line line[12]; float now, gain[8], low[8], phase, stale; } st[MS_FX];
+    uint32_t room;               /* the longest a delay line can get */
     float ram[MS_FX_RAM];
 } msfx;
 
 void msfx_init(msfx *s, const ms_fx *fx, uint32_t n);
+void msfx_retune(msfx *s);                           /* a delay time or a reverb's decay in fx has changed: where the sound is rendered */
 void msfx_clear(msfx *s);                            /* no more tails */
 void msfx_render(msfx *s, float *lr, uint32_t frames);

@@ -1,0 +1,141 @@
+# the buttons: pages for K1..K4, the arpeggiator, scales and chords, favourites, SAVE. Any bank of two or more sounds
+wait 600
+expect page 0
+tap ENV
+wait 100
+expect page 1
+shot env.png
+turn K1 20
+wait 100
+expect turned 1
+shot env2.png
+tap EDIT
+wait 100
+expect page 2
+turn K1 -12
+wait 60
+shot edit.png
+tap LFO
+wait 60
+turn K1 10
+turn K3 10
+wait 100
+shot lfo.png
+tap FX
+wait 60
+turn K1 5
+turn K4 20
+wait 100
+expect turned 6
+shot fx2.png
+key 7 down
+wait 300
+expect sounding 1
+key 7 up
+# SAVE: still there after another sound; held, the sound is as it was made
+tap SAVE
+wait 100
+shot saved.png
+turn PRESET 1
+wait 100
+expect turned 0
+turn PRESET -1
+wait 100
+expect turned 6
+press SAVE
+wait 1200
+release SAVE
+wait 100
+expect turned 0
+turn PRESET 1
+wait 60
+turn PRESET -1
+wait 100
+expect turned 0
+tap FX
+wait 100
+expect page 0
+# a triad from one key
+tap GLO
+wait 60
+turn K4 2
+turn K2 1
+wait 100
+shot glo.png
+key 7 down
+wait 60
+shot chord.png
+key 7 up
+wait 60
+expect down 0
+turn K4 -5
+turn K2 -5
+# the arpeggiator with HOLD, and over a change of sound
+tap ARP
+wait 60
+expect page 5
+turn K4 1
+press ARP
+wait 600
+release ARP
+wait 60
+expect arp 1
+expect page 5
+shot arp.png
+key 7 down
+key 11 down
+wait 60
+key 7 up
+key 11 up
+wait 500
+expect down 2
+turn PRESET 1
+wait 300
+expect down 2
+# HOME: back to the picture; held: silence
+tap HOME
+wait 60
+expect page 0
+press HOME
+wait 1000
+release HOME
+wait 60
+expect down 0
+expect page 0
+press ARP
+wait 600
+release ARP
+wait 60
+expect arp 0
+tap HOME
+wait 100
+expect page 7
+shot info.png
+tap HOME
+# SEL with a white key: there; held: this sound is kept there
+press SEL
+wait 60
+expect page 8
+shot sel.png
+tapkey 0
+wait 100
+expect sound 0
+expect sounding 0
+key 26 down
+wait 900
+key 26 up
+wait 60
+shot sel2.png
+tapkey 2
+wait 100
+expect sound 1
+tapkey 26
+wait 100
+expect sound 0
+release SEL
+wait 100
+expect page 0
+key 7 down
+wait 60
+expect sounding 1
+key 7 up

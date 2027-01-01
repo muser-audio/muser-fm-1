@@ -8,8 +8,8 @@
 #define APP_BLOCK 256u
 #define APP_TOUCH
 
-enum { OBJ_PANEL, OBJ_NOBJ };    /* the panel calibration is the platform's; the app saves nothing yet */
-#define APP_STORE_MAP {0xDC000u}
+enum { OBJ_PANEL, OBJ_USER, OBJ_NOBJ };      /* the panel calibration is the platform's; what SAVE keeps */
+#define APP_STORE_MAP {0xDC000u, 0xDE000u}
 #include "tables_tag.h"
 #define APP_COMPANION_EXTRAS "muser=1;tables=" TABLES_TAG        /* for web/: what banks it takes. muser: one more with a new BANK_MAGIC or BANK_LAYOUT */
 #define APP_BANK_BYTES 0x45000u  /* the sound bank: 0x97000 up to the store */

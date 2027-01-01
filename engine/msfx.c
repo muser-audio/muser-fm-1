@@ -24,35 +24,71 @@ void msfx_clear(msfx *s)
         clear(s, i);
 }
 
+static void delay_length(msfx *s, uint32_t i)
+{
+    uint32_t k, j, len = (uint32_t)(s->fx[i].time * SR) + 1u;
+    len = len < s->room ? len : s->room;
+    for (k = 0; k < 2; k++) {
+        ms_line *l = &s->st[i].line[k];
+        for (j = l->len; j < len; j++)
+            l->at0[j] = 0.0f;
+        l->len = len;
+        l->at = l->at < len ? l->at : 0u;
+    }
+}
+static void reverb_gain(msfx *s, uint32_t i)         /* down by 60 dB in the decay time */
+{
+    uint32_t k;
+    for (k = 0; k < 8; k++)
+        s->st[i].gain[k] = exp2_(-9.96578428f * (float)s->st[i].line[k].len / (SR * s->fx[i].decay));
+}
+void msfx_retune(msfx *s)
+{
+    uint32_t i;
+    for (i = 0; i < s->n; i++)
+        if (s->fx[i].type == MS_X_DELAY)
+            delay_length(s, i);
+        else if (s->fx[i].type == MS_X_REVERB)
+            reverb_gain(s, i);
+}
+
 void msfx_init(msfx *s, const ms_fx *fx, uint32_t n)
 {
     float *ram = s->ram;
-    uint32_t i, k;
+    uint32_t i, k, delays = 0;
     s->fx = fx;
     s->n = n;
     for (i = 0; i < n; i++) {
         const ms_fx *f = &fx[i];
         s->mix[i] = s->st[i].now = f->mix;
         s->st[i].phase = s->st[i].stale = 0.0f;
+        delays += f->type == MS_X_DELAY;
         for (k = 0; k < 12; k++) {
             ms_line *l = &s->st[i].line[k];
             l->at = l->len = 0;
             if (f->type == MS_X_REVERB)
                 l->len = (uint32_t)(k < 8 ? (float)LINE[k] * (SR / 48000.0f) * (0.4f + 1.2f * f->size) + 0.5f
                                           : (float)DIFFUSER[k - 8] * (SR / 48000.0f) + 0.5f);
-            else if (k < 2)
-                l->len = f->type == MS_X_DELAY ? (uint32_t)(f->time * SR) + 1u : MS_CHORUS_LEN;
+            else if (k < 2 && f->type == MS_X_CHORUS)
+                l->len = MS_CHORUS_LEN;
             if (l->len > (uint32_t)(s->ram + MS_FX_RAM - ram)) {       /* (the converter has checked) */
                 s->n = i;
                 return;
             }
             l->at0 = ram;
             ram += l->len;
-            if (k < 8 && f->type == MS_X_REVERB)     /* down by 60 dB in the decay time */
-                s->st[i].gain[k] = exp2_(-9.96578428f * (float)l->len / (SR * f->decay));
         }
+        if (f->type == MS_X_REVERB)
+            reverb_gain(s, i);
         clear(s, i);
     }
+    s->room = delays ? (uint32_t)(s->ram + MS_FX_RAM - ram) / (2u * delays) : 0u;          /* the delays share what is left */
+    for (i = 0; i < n; i++)
+        if (fx[i].type == MS_X_DELAY) {
+            for (k = 0; k < 2; k++, ram += s->room)
+                s->st[i].line[k].at0 = ram;
+            delay_length(s, i);
+        }
 }
 
 static void delay(const ms_fx *f, ms_line *line, float *low, float *lr, uint32_t n, float mix, float step)
@@ -60,6 +96,8 @@ static void delay(const ms_fx *f, ms_line *line, float *low, float *lr, uint32_t
     float *l0 = line[0].at0, *l1 = line[1].at0, d = f->time * SR, frac = d - (float)(uint32_t)d, p = f->ping_pong, q = 1.0f - p,
           a = f->tone >= 19000.0f ? 1.0f : 1.0f - exp2_(-9.06472028f * f->tone / SR), low0 = low[0], low1 = low[1], fb = f->feedback;
     uint32_t j, at = line[0].at, len = line[0].len;
+    if (d > (float)(len - 1u))   /* longer than there is room for */
+        frac = 0.0f;
     for (j = 0; j < n; j++) {    /* a line is one longer than the whole delay: the next slot holds it, this one a sample older */
         uint32_t next = at + 1u < len ? at + 1u : 0u;
         float l = lr[2 * j], r = lr[2 * j + 1], dl = l0[next] + (l0[at] - l0[next]) * frac, dr = l1[next] + (l1[at] - l1[next]) * frac;

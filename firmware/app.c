@@ -1,6 +1,7 @@
 /* muser on the FM-1: the keys and MIDI play the sounds of the bank in the data area (bank.sh makes it, a computer sends it); PRESET picks one, K1..K4 turn its macros,
- * ALGO its delay, SELECT its reverb, OCT-/OCT+ move the keys */
-#include "msbank.h"
+ * ALGO its delay, SELECT its reverb, OCT-/OCT+ move the keys. ENV, EDIT, LFO, FX, ARP and GLO give K1..K4 other jobs until they are pressed again. */
+#include "msplay.h"
+#include "mstweak.h"
 #include "msart.h"
 #include "tables.h"                          /* TABLES[]: the wavetables in the firmware */
 
@@ -14,6 +15,34 @@ static ms_loaded loaded;
 static volatile int32_t nsounds;             /* 0: no bank, or a new one on its way; the audio interrupt then touches neither synth nor flash */
 static volatile int32_t sound, next;        /* the one playing, the one asked for: the audio interrupt changes over */
 static uint32_t fx_at[2];                    /* where the delay and the reverb are in the chain (the converter sees to both) */
+
+/* what the buttons change: the screen's side writes the clicks and the settings, the audio interrupt takes them over */
+static ms_play player;
+static ms_tweak tweak;
+static volatile uint8_t retune, reload;
+
+/* what SAVE keeps, in the store of the platform: for each sound what was turned, and what is the same for all sounds */
+#define KEPT 120u
+typedef struct { uint32_t id; int8_t by[TW_N]; uint8_t percent[MS_MACRO + 2]; } kept_sound;      /* id: id_of(); macros, delay, reverb */
+static struct { uint32_t magic, n, favourite[16]; play_set play; kept_sound kept[KEPT]; } user;
+#define USER_MAGIC 0x3155534Du
+_Static_assert(sizeof user <= PLAT_STORE_MAX, "one object of the store");
+
+static uint32_t id_of(const char *s)         /* FNV-1a; never 0 */
+{
+    uint32_t h = 2166136261u;
+    while (*s)
+        h = (h ^ (uint8_t)*s++) * 16777619u;
+    return h ? h : 1u;
+}
+static kept_sound *kept(uint32_t id)
+{
+    uint32_t i;
+    for (i = 0; i < user.n; i++)
+        if (user.kept[i].id == id)
+            return &user.kept[i];
+    return 0;
+}
 
 /* notes from the keys go to the audio interrupt through a ring: it alone touches the voices */
 static volatile uint16_t ring[32];           /* key << 8 | velocity, 0 = released */
@@ -31,13 +60,10 @@ static void play(uint32_t key, uint32_t velocity)
 }
 static void note(uint32_t key, uint32_t velocity)
 {
-    if (velocity) {
-        ms_note_on(&synth, (uint8_t)key, (float)velocity / 127.0f);
-        last_note = (uint8_t)key;
-        fresh = 1;
-    } else {
-        ms_note_off(&synth, (uint8_t)key);
-    }
+    if (velocity)
+        play_on(&player, &synth, (uint8_t)key, (uint8_t)velocity);
+    else
+        play_off(&player, &synth, (uint8_t)key);
 }
 static void silence(void)
 {
@@ -47,18 +73,33 @@ static void silence(void)
         synth.v[i].held = 0;
     }
     msfx_clear(&fx);
+    play_clear(&player);
 }
-static void load(int32_t n)
+static void load(int32_t n, int32_t of)
 {
-    const ms_patch *p = &NONE;
+    ms_patch *p = &loaded.p;
+    const kept_sound *was = 0;
     uint32_t i;
-    if (n < nsounds)
-        ms_bank_load(bank, (uint32_t)n, TABLES, N_TABLES, &loaded), p = &loaded.p;
+    *p = NONE;
+    if (n < of) {
+        ms_bank_load(bank, (uint32_t)n, TABLES, N_TABLES, &loaded);
+        was = kept(id_of(p->id));
+    }
+    for (i = 0; i < TW_N; i++)
+        tweak.by[i] = was ? was->by[i] : 0;
+    tw_open(&tweak, &loaded);
     ms_init(&synth, p);
     msfx_init(&fx, p->fx, p->n_fx);
+    tw_apply(&tweak, &loaded, &synth, &fx);
+    if (player.was.mode)
+        player.sounding = 255;               /* an arpeggio goes on with the new sound */
+    else
+        play_clear(&player);
     for (i = p->n_fx; i--;)
         if (p->fx[i].type != MS_X_CHORUS)
             fx_at[p->fx[i].type == MS_X_REVERB] = i;
+    for (i = 0; was && i < MS_MACRO + 2u; i++)
+        *(i < MS_MACRO ? &synth.macro[i] : &fx.mix[fx_at[i - MS_MACRO]]) = (float)(was->percent[i] < 100u ? was->percent[i] : 100u) * 0.01f;
     sound = n;
     fresh = 1;
 }
@@ -71,7 +112,7 @@ static void midi_in(void)
         if (st == 0x90u || st == 0x80u)
             note(a, st == 0x90u ? b : 0);
         else if (st == 0xC0u && (int32_t)a < nsounds)
-            load(next = (int32_t)a);
+            load(next = (int32_t)a, nsounds);
         else if (st == 0xE0u)
             synth.bend = ((float)(int32_t)(b << 7 | a) - 8192.0f) * (2.0f / 8192.0f);
         else if (st == 0xD0u)
@@ -99,6 +140,21 @@ static void render(float *lr, uint32_t n)
     ms_end(&synth, lr, n);
 }
 
+/* everything turned up can be more than the chip manages: then this sound has a voice less until it is chosen again, rather than gaps */
+static void shed(void)
+{
+    static uint32_t wait;
+    if (wait) {
+        wait--;
+    } else if (plat_cpu_pct() > 92u && loaded.p.voices > 3u) {
+        ms_voice *v = &synth.v[loaded.p.voices - 1u];
+        if (v->held)
+            ms_note_off(&synth, v->key);     /* while it still counts */
+        loaded.p.voices--;
+        wait = 12;                           /* the load is an average over 16 blocks */
+    }
+}
+
 void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 {
     static float buf[2 * APP_BLOCK], gain;
@@ -118,11 +174,24 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         quiet = 0;
         silence();
     }
-    if (next != sound)
-        load(next);
+    if (next != sound || reload) {
+        reload = retune = 0;
+        load(next, nsounds);
+    }
+    if (retune) {
+        retune = 0;
+        tw_apply(&tweak, &loaded, &synth, &fx);
+    }
     for (; ring_out != ring_in; ring_out++)
         note(ring[ring_out % 32u] >> 8, ring[ring_out % 32u] & 0x7Fu);
     midi_in();
+    shed();
+    play_tick(&player, &synth, n);           /* shortcut: an arpeggio's notes start on a block, up to 6 ms off; split the block if it is ever heard */
+    if (player.last != 255) {
+        last_note = player.last;
+        player.last = 255;
+        fresh = 1;
+    }
     render(buf, n);
     msfx_render(&fx, buf, n);
     top = peak;
@@ -153,7 +222,13 @@ static struct {
     const char *tell;                        /* over the picture for a while: what was turned (0: nothing), its value */
     int32_t value;
     uint32_t told;
+    uint8_t page, painted;                   /* PAGE_..: the one asked for, the one on the screen */
+    uint8_t arp;                             /* the mode ARP held turns on again */
+    uint8_t held;                            /* the button that is down has done its work already */
+    uint32_t since, mute, key_since;         /* when it went down; keys that pick a favourite, and when the last one did */
 } ui;
+enum { PAGE_NONE, PAGE_ENV, PAGE_EDIT, PAGE_LFO, PAGE_FX, PAGE_ARP, PAGE_GLO, PAGE_INFO, PAGE_SEL };
+#define NO_VALUE INT32_MIN
 
 /* the picture of the sound (msart.h), for those that have one */
 #define STRIP 24u                            /* rows of the screen sent at once */
@@ -186,24 +261,37 @@ static void bank_open(void)
     bank = plat_file_data(&BANK);
     n = bytes > 0 ? ms_bank_sounds(bank, (uint32_t)bytes, TABLES, N_TABLES) : 0;
     next = 0;
-    if (n) {                                 /* the first sound in place before the interrupt may play it */
-        ms_bank_load(bank, 0, TABLES, N_TABLES, &loaded);
-        ms_init(&synth, &loaded.p);
-        msfx_init(&fx, loaded.p.fx, loaded.p.n_fx);
-        nsounds = (int32_t)n;
-    }
-    load(0);
+    load(0, (int32_t)n);                     /* the first sound in place before the interrupt may play it */
+    nsounds = (int32_t)n;
     to_range();
 }
 static void bank_close(void)                 /* nothing may read the bank while the flash changes */
 {
     nsounds = 0;
-    load(0);
+    load(0, 0);
     shown_art = 0;
     last_note = 0;
 }
+/* the bytes of a play_set */
+static const uint8_t LEAST[8] = {0, 0, 1, 0, 0, 0, 40, 0}, MOST[8] = {ARP_MODES - 1, PLAY_RATES - 1, 4, 1, 11, PLAY_SCALES - 1, 240, CHORDS - 1};
+static void user_open(void)
+{
+    uint32_t i, ok;
+    play_init(&player);
+    ok = plat_store_load(OBJ_USER, &user, sizeof user) == (int)sizeof user && user.magic == USER_MAGIC && user.n <= KEPT;
+    for (i = 0; i < 8u; i++)
+        ok &= ((const uint8_t *)&user.play)[i] >= LEAST[i] && ((const uint8_t *)&user.play)[i] <= MOST[i];
+    if (!ok) {
+        memset(&user, 0, sizeof user);
+        user.magic = USER_MAGIC;
+        user.play = player.was;
+    }
+    player.set = user.play;
+    ui.arp = user.play.mode ? user.play.mode : ARP_UP;
+}
 void app_init(void)
 {
+    user_open();
     bank_open();
     plat_cpu2_set(1);                        /* render() asks whether it runs */
 }
@@ -232,22 +320,168 @@ static char *put_int(char *d, int32_t v)
     return d;
 }
 
+static uint32_t percent(float x) { return (uint32_t)(x * 100.0f + 0.5f); }
+static void keep(const char *done) { tell(plat_store_save(OBJ_USER, &user, sizeof user) ? "NOT SAVED" : done, NO_VALUE); }
+static void forget(uint32_t i)
+{
+    for (user.n--; i < user.n; i++)
+        user.kept[i] = user.kept[i + 1];
+}
+static void save(void)
+{
+    uint32_t id = id_of(loaded.p.id), i;
+    kept_sound *k = kept(id);
+    if (!k) {
+        if (user.n == KEPT)                  /* full: the one not saved for longest goes */
+            forget(0);
+        k = &user.kept[user.n++];
+    }
+    k->id = id;
+    for (i = 0; i < TW_N; i++)
+        k->by[i] = tweak.by[i];
+    for (i = 0; i < MS_MACRO + 2u; i++)
+        k->percent[i] = (uint8_t)percent(i < MS_MACRO ? synth.macro[i] : fx.mix[fx_at[i - MS_MACRO]]);
+    user.play = player.set;
+    keep("SAVED");
+}
+static void as_made(void)                    /* the sound as it came */
+{
+    kept_sound *k = kept(id_of(loaded.p.id));
+    if (k) {
+        forget((uint32_t)(k - user.kept));
+        keep("AS MADE");
+    } else {
+        tell("AS MADE", NO_VALUE);
+    }
+    reload = 1;
+}
+static int32_t favourite(uint32_t i)         /* the sound on a white key: the one kept there, or as many sounds into the bank; -1: none */
+{
+    int32_t n;
+    if (!user.favourite[i])
+        return (int32_t)i < nsounds ? (int32_t)i : -1;
+    for (n = 0; n < nsounds; n++)
+        if (id_of(ms_bank_id(bank, (uint32_t)n)) == user.favourite[i])
+            return n;
+    return -1;
+}
+static int32_t white(uint32_t k)             /* which white key it is, from the left; -1: a black one */
+{
+    uint32_t i;
+    int32_t n = 0;
+    for (i = 0; i < k; i++)
+        n += !(0x252A52Au >> i & 1u);
+    return 0x252A52Au >> k & 1u ? -1 : n;
+}
+/* a button that does one thing tapped and another held: 1 when it was tapped, 2 once it is held long enough */
+static int pressed(uint32_t b, uint32_t btn, uint32_t now, uint32_t ms)
+{
+    uint32_t bit = 1u << b;
+    if (btn & ~ui.btn & bit) {
+        ui.since = now;
+        ui.held = 0;
+    } else if (btn & bit && !ui.held && now - ui.since >= ms) {
+        ui.held = 1;
+        return 2;
+    }
+    return ui.btn & ~btn & bit && !ui.held;
+}
+static void buttons(uint32_t btn, uint32_t now)
+{
+    static const uint8_t PAGE[5] = {B_ENV, B_EDIT, B_LFO, B_FX, B_GLO}, OPENS[5] = {PAGE_ENV, PAGE_EDIT, PAGE_LFO, PAGE_FX, PAGE_GLO};
+    uint32_t i, page = ui.page;
+    int how;
+    for (i = 0; i < 5u; i++)
+        if (btn & ~ui.btn & 1u << PAGE[i])
+            page = page == OPENS[i] ? PAGE_NONE : OPENS[i];
+    if ((how = pressed(B_ARP, btn, now, 500)) == 1) {
+        page = page == PAGE_ARP ? PAGE_NONE : PAGE_ARP;
+    } else if (how) {
+        player.set.mode = player.set.mode ? ARP_OFF : ui.arp;
+        tell(player.set.mode ? "ARP ON" : "ARP OFF", NO_VALUE);
+    }
+    if ((how = pressed(B_HOME, btn, now, 800)) == 1) {
+        page = page ? PAGE_NONE : PAGE_INFO;
+    } else if (how) {
+        quiet = 1;
+        tell("SILENCE", NO_VALUE);
+    }
+    if (nsounds && (how = pressed(B_SAVE, btn, now, 1000))) {
+        if (how == 1)
+            save();
+        else
+            as_made();
+    }
+    if (page != ui.page) {
+        ui.page = (uint8_t)page;
+        ui.redraw = 1;
+    }
+}
+static void knob(uint32_t k, int32_t e)
+{
+    if (ui.page >= PAGE_ENV && ui.page <= PAGE_FX) {
+        k += (ui.page - PAGE_ENV) * 4u;
+        tweak.by[k] = tw_turned(&tweak, k, e);
+        retune = 1;
+    } else if (ui.page == PAGE_ARP || ui.page == PAGE_GLO) {
+        volatile uint8_t *set = (volatile uint8_t *)&player.set;
+        k += (ui.page - PAGE_ARP) * 4u;
+        set[k] = (uint8_t)clamp((int32_t)set[k] + e, LEAST[k], MOST[k]);
+        if (!k && set[k])
+            ui.arp = set[k];
+    } else if (k < synth.p->n_macro) {
+        int32_t at = clamp((int32_t)percent(synth.macro[k]) + 2 * e, 0, 100);
+        synth.macro[k] = (float)at * 0.01f;
+        tell(synth.p->macro_name[k], at);
+        return;
+    }
+    ui.redraw = 1;
+}
+static void lights(uint32_t btn, uint32_t keys)
+{
+    static const uint8_t PAGE[PAGE_SEL + 1] = {B_HOME, B_ENV, B_EDIT, B_LFO, B_FX, B_ARP, B_GLO, B_HOME, B_SEL};
+    uint32_t dim = 0, k;
+    if (ui.page)
+        btn |= 1u << PAGE[ui.page];
+    if (player.set.mode)
+        btn |= 1u << B_ARP;
+    for (k = 0; k < NKEYS; k++)
+        if (btn >> B_SEL & 1u ? white(k) >= 0 && favourite((uint32_t)white(k)) >= 0
+                              : player.set.scale && PLAY_SCALE[player.set.scale] >> ((uint32_t)(65 + (int32_t)k + 12 * ui.octave - player.set.key) % 12u) & 1u)
+            dim |= 1u << k;
+    plat_lights(btn, keys, ~btn & ~(1u << B_SEQ | 1u << B_PLAY | 1u << B_REC), dim & ~keys, 2);
+}
 static void input(void)
 {
-    uint32_t keys, btn = plat_buttons(), k;
+    uint32_t keys, btn = plat_buttons(), k, now = plat_ms();
     int32_t e;
     touch_poll();
     keys = touch_keys();
+    buttons(btn, now);
+    if ((btn ^ ui.btn) >> B_SEL & 1u)
+        ui.redraw = 1;
     for (k = 0; k < NKEYS; k++) {            /* key 0 is F3, MIDI 53 */
         uint32_t bit = 1u << k, v;
+        if (ui.mute & keys & bit && nsounds && white(k) >= 0 && ui.key_since && now - ui.key_since >= 800u) {      /* with SEL, and held: this sound goes there */
+            ui.key_since = 0;
+            user.favourite[white(k)] = id_of(loaded.p.id);
+            keep("KEPT");
+        }
         if (!((keys ^ ui.keys) & bit))
             continue;
         ui.redraw = 1;
-        if (keys & bit) {
+        if (keys & bit && btn >> B_SEL & 1u) {
+            ui.mute |= bit;
+            ui.key_since = now ? now : 1u;
+        } else if (keys & bit) {
             v = touch_vel(k);
             ui.note[k] = (uint8_t)(53 + (int32_t)k + 12 * ui.octave);
             play(ui.note[k], v ? v : 1u);
             plat_midi_send(0x09u | 0x90u << 8 | (uint32_t)ui.note[k] << 16 | (v ? v : 1u) << 24, TO_USB);
+        } else if (ui.mute & bit) {
+            ui.mute &= ~bit;
+            if (ui.key_since && white(k) >= 0 && (e = favourite((uint32_t)white(k))) >= 0)
+                next = e;
         } else {
             play(ui.note[k], 0);
             plat_midi_send(0x08u | 0x80u << 8 | (uint32_t)ui.note[k] << 16, TO_USB);
@@ -262,56 +496,141 @@ static void input(void)
         to_range();
     if ((e = plat_enc(EN_PRESET)) && nsounds)
         next = ((next + e) % nsounds + nsounds) % nsounds;
-    for (k = 0; k < synth.p->n_macro; k++)
-        if ((e = plat_enc(EN_K1 + (int)k))) {
-            int32_t at = (int32_t)(synth.macro[k] * 100.0f + 0.5f) + 2 * e;
-            synth.macro[k] = (float)clamp(at, 0, 100) * 0.01f;
-            tell(synth.p->macro_name[k], clamp(at, 0, 100));
-        }
+    for (k = 0; k < 4u; k++)
+        if ((e = plat_enc(EN_K1 + (int)k)))
+            knob(k, e);
     for (k = 0; k < 2u; k++)
         if ((e = plat_enc(k ? EN_SELECT : EN_ALGO))) {
-            int32_t at = (int32_t)(fx.mix[fx_at[k]] * 100.0f + 0.5f) + 2 * e;
-            fx.mix[fx_at[k]] = (float)clamp(at, 0, 100) * 0.01f;
-            tell(k ? "REVERB" : "DELAY", clamp(at, 0, 100));
+            int32_t at = clamp((int32_t)percent(fx.mix[fx_at[k]]) + 2 * e, 0, 100);
+            fx.mix[fx_at[k]] = (float)at * 0.01f;
+            tell(k ? "REVERB" : "DELAY", at);
         }
     ui.keys = keys;
     ui.btn = btn;
-    plat_glow(1);
-    plat_leds(btn, keys);
+    lights(btn, keys);
 }
 void app_input_only(void) { input(); }
 void app_say(const char *a, const char *b) { ann_say(a, b, ANN_NOW); }
 
-static void draw(void)
+static const char *const KEY_NAME[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+static char *put_tenths(char *d, float x)
 {
-    static const char *const N[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
-    char t[40], *d;
+    int32_t v = (int32_t)(x * 10.0f + 0.5f);
+    return put_int(put(put_int(d, v / 10), "."), v % 10);
+}
+static void put_value(char *d, uint32_t i)   /* of a setting of the sound, as it is now */
+{
+    float x = tw_value(&tweak, i);
+    switch (tw_unit(i)) {
+    case TW_SECONDS:
+        if (x < 1.0f)
+            put(put_int(d, (int32_t)(x * 1000.0f + 0.5f)), " ms");
+        else
+            put(put_tenths(d, x), " s");
+        break;
+    case TW_HERTZ:
+        if (x >= 1000.0f)
+            put(put_tenths(d, x * 0.001f), " k");
+        else if (x >= 40.0f)
+            put_int(d, (int32_t)(x + 0.5f));
+        else
+            put_tenths(d, x);
+        break;
+    case TW_TIMES: put_tenths(put(d, "X "), x); break;
+    case TW_CENTS: put(put_int(d, (int32_t)percent(x)), " C"); break;
+    default: put_int(d, (int32_t)percent(x));
+    }
+}
+static void draw_sel(void)                   /* the favourites, as the white keys lie: 1..8 left, 9..16 right */
+{
+    char t[24];
     uint32_t i;
+    for (i = 0; i < 16u; i += 2u) {          /* a row at a time */
+        uint32_t k, row = i / 2u;
+        cv_begin(240, 30, C_BLACK);
+        for (k = 0; k < 2u; k++) {
+            uint32_t key = row + 8u * k;
+            int32_t n = favourite(key), x = 8 + 118 * (int32_t)k;
+            put_int(t, (int32_t)key + 1);
+            cv_text(x, 9, &FONT_XS, t, n == sound ? C_HI : C_GRAY);
+            if (n >= 0) {                    /* what fits in half the screen */
+                const char *name = ms_bank_name(bank, (uint32_t)n);
+                uint32_t c;
+                for (c = 0; c < sizeof t - 1u && name[c]; c++) {
+                    t[c] = name[c];
+                    t[c + 1u] = 0;
+                    if (text_w(&FONT_XS, t) > 94) {
+                        t[c] = 0;
+                        break;
+                    }
+                }
+                cv_text(x + 18, 9, &FONT_XS, t, n == sound ? C_HI : user.favourite[key] ? C_WHITE : C_GRAY);
+            }
+        }
+        cv_blit(0, (int)(row * 30u));
+        input();
+    }
+}
+static void draw(uint32_t now)               /* four bars, in the order of the knobs: the macros, or those of a page */
+{
+    static const char *const TITLE[6] = {"ENVELOPE", "EDIT", "LFO", "EFFECTS", "ARPEGGIO", "GLOBAL"};
+    static const char *const KNOB[24] = {"ATTACK", "DECAY", "SUSTAIN", "RELEASE", "CUTOFF", "RESO", "DRIVE", "LEVEL", "VIBRATO", "SPEED", "WOBBLE", "SPEED",
+                                         "TIME", "REPEAT", "REVERB", "CHORUS", "MODE", "RATE", "OCTAVES", "HOLD", "KEY", "SCALE", "TEMPO", "CHORD"};
+    static const char *const MODE[ARP_MODES] = {"OFF", "UP", "DOWN", "UP-DN", "RANDOM", "PLAYED"}, *const RATE[PLAY_RATES] = {"1/4", "1/8", "1/8 T", "1/16", "1/16 T", "1/32"},
+                      *const SCALE[PLAY_SCALES] = {"ALL", "MAJOR", "MINOR", "PENTA", "PENTA-", "BLUES", "DORIAN", "MIXO", "HARMON", "PHRYG"},
+                      *const CHORD[CHORDS] = {"OFF", "FIFTH", "TRIAD", "SUS4", "7TH", "9TH"};
+    uint32_t i, page = ui.page >= PAGE_ENV && ui.page <= PAGE_GLO ? ui.page : 0u, first = (page - 1u) * 4u;
+    const play_set set = player.set;
+    char t[40], *d;
     cv_begin(240, 60, C_BLACK);
-    if (nsounds)
-        put_int(put(put_int(t, sound + 1), " / "), nsounds);
-    else
+    if (!nsounds)
         put(t, "SEND A BANK (BANK.SH)");
+    else if (ui.tell && ui.value == NO_VALUE && now - ui.told < 1500u)
+        put(t, ui.tell);
+    else if (page)
+        put(t, TITLE[page - 1u]);
+    else
+        put_int(put(put_int(t, sound + 1), " / "), nsounds);
     cv_text(10, 6, &FONT_XS, t, C_HI);
     cv_text(10, 26, &FONT_B, synth.p->name, C_WHITE);
     if (last_note) {
-        put_int(put(t, N[last_note % 12]), last_note / 12 - 1);
+        put_int(put(t, KEY_NAME[last_note % 12]), last_note / 12 - 1);
         cv_text(230 - text_w(&FONT_B, t), 2, &FONT_B, t, ui.keys ? C_HI : C_GRAY);
     }
     cv_blit(0, 0);
+    input();
     cv_begin(240, 130, C_BLACK);
-    for (i = 0; i < synth.p->n_macro; i++) {    /* a bar for each macro, in the order of the knobs */
-        int32_t x = 10 + (int32_t)i * 57, v = (int32_t)(synth.macro[i] * 100.0f + 0.5f);
+    for (i = 0; i < (page ? 4u : synth.p->n_macro); i++) {
+        int32_t x = 10 + (int32_t)i * 57, v = 0;
+        const char *name = page ? KNOB[first + i] : synth.p->macro_name[i];
+        if (!page) {
+            v = (int32_t)percent(synth.macro[i]);
+            put_int(t, v);
+        } else if (page <= PAGE_FX) {
+            v = (int32_t)percent(tw_place(&tweak, first + i));
+            put_value(t, first + i);
+        } else {
+            switch (first + i - 16u) {
+            case 0: v = set.mode * 100 / (ARP_MODES - 1); put(t, MODE[set.mode]); break;
+            case 1: v = set.rate * 100 / (PLAY_RATES - 1); put(t, RATE[set.rate]); break;
+            case 2: v = (set.octaves - 1) * 100 / 3; put_int(t, set.octaves); break;
+            case 3: v = set.hold * 100; put(t, set.hold ? "ON" : "OFF"); break;
+            case 4: v = set.key * 100 / 11; put(t, KEY_NAME[set.key]); break;
+            case 5: v = set.scale * 100 / (PLAY_SCALES - 1); put(t, SCALE[set.scale]); break;
+            case 6: v = (set.tempo - 40) / 2; put_int(t, set.tempo); break;
+            default: v = set.chord * 100 / (CHORDS - 1); put(t, CHORD[set.chord]);
+            }
+        }
         cv_rect(x, 4, 48, 90, C_LINE);
         cv_rect(x, 94 - v * 90 / 100, 48, v * 90 / 100, C_HI);
-        cv_text(x, 98, &FONT_XS, synth.p->macro_name[i], C_WHITE);
-        put_int(t, v);
+        cv_text(x, 98, &FONT_XS, name, C_WHITE);
         cv_text(x, 112, &FONT_XS, t, C_GRAY);
     }
     cv_blit(0, 62);
+    input();
     cv_begin(240, 17, C_BLACK);
-    d = put_int(put(t, "DELAY "), (int32_t)(fx.mix[fx_at[0]] * 100.0f + 0.5f));
-    put_int(put(d, "   REVERB "), (int32_t)(fx.mix[fx_at[1]] * 100.0f + 0.5f));
+    d = put_int(put(t, "DELAY "), (int32_t)percent(fx.mix[fx_at[0]]));
+    put_int(put(d, "   REVERB "), (int32_t)percent(fx.mix[fx_at[1]]));
     cv_text(10, 1, &FONT_XS, t, C_WHITE);
     cv_blit(0, 192);
     cv_begin(240, 24, C_BLACK);
@@ -365,7 +684,9 @@ static void draw_art(const ms_art *a, uint32_t now)
         sum = art_strip(a, (uint8_t *)picture, k * (STRIP / 2u), STRIP / 2u, cv_px);
         if (telling && k >= 192u / STRIP) {
             if (*ui.tell) {
-                put_int(t, ui.value);
+                *t = 0;
+                if (ui.value != NO_VALUE)
+                    put_int(t, ui.value);
                 shadowed(10, y + 204, &FONT_B, ui.tell);
                 shadowed(230 - text_w(&FONT_B, t), y + 204, &FONT_B, t);
                 sum += (uint32_t)(ui.value + 9) * 16777619u;
@@ -393,7 +714,7 @@ void app_ui_init(void)
 }
 void app_frame(void)
 {
-    uint32_t now = plat_ms(), cpu = plat_cpu_pct();
+    uint32_t now = plat_ms(), cpu = plat_cpu_pct(), page;
     input();
     ann_tick(now);
     if (cpu > ui.peak)
@@ -404,19 +725,25 @@ void app_frame(void)
         cpu = plat_xruns();
         plat_midi_send(0x0Bu | 0xB0u << 8 | 118u << 16 | (cpu < 127u ? cpu : 127u) << 24, TO_USB);
     }
-    if (synth.p->art && nsounds) {
+    page = nsounds && ui.btn >> B_SEL & 1u ? PAGE_SEL : ui.page;
+    if (!page && synth.p->art && nsounds) {
+        ui.painted = PAGE_NONE;
         draw_art(synth.p->art, now);
         return;
     }
-    if (shown_art) {
+    if (shown_art || (page == PAGE_SEL) != (ui.painted == PAGE_SEL)) {
         lcd_fill(0, 0, 240, 240, C_BLACK);
         shown_art = 0;
         ui.redraw = 1;
     }
+    ui.painted = (uint8_t)page;
     if (fresh || ui.redraw || now - ui.shown > 500u) {
         fresh = ui.redraw = 0;
         ui.shown = now;
-        draw();
+        if (page == PAGE_SEL)
+            draw_sel();
+        else
+            draw(now);
     }
 }
 
@@ -473,7 +800,25 @@ int app_expect(const char *what, int *got)
         *got = (int)(fx.mix[fx_at[0]] * 100.0f + 0.5f);
     else if (!strcmp(what, "reverb"))
         *got = (int)(fx.mix[fx_at[1]] * 100.0f + 0.5f);
-    else
+    else if (!strcmp(what, "page"))
+        *got = ui.painted;
+    else if (!strcmp(what, "arp"))
+        *got = player.set.mode;
+    else if (!strcmp(what, "tempo"))
+        *got = player.set.tempo;
+    else if (!strcmp(what, "down"))          /* keys that are down or held */
+        *got = (int)player.n_down;
+    else if (!strcmp(what, "attack"))        /* ms */
+        *got = (int)(loaded.p.env[0].attack * 1000.0f + 0.5f);
+    else if (!strcmp(what, "turned")) {      /* settings that are not the sound's own */
+        uint32_t i;
+        for (*got = 0, i = 0; i < TW_N; i++)
+            *got += tweak.by[i] != 0;
+    } else if (!strcmp(what, "voices")) {
+        uint32_t i;
+        for (*got = 0, i = 0; i < MS_VOICES; i++)
+            *got += synth.v[i].held != 0;
+    } else
         return 0;
     return 1;
 }

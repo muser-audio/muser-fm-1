@@ -4,6 +4,9 @@
 
 static const uint32_t *offsets(const uint8_t *bank) { return (const uint32_t *)(const void *)(bank + sizeof(bank_head)); }
 
+const char *ms_bank_name(const uint8_t *bank, uint32_t sound) { return ((const bank_sound *)(const void *)(bank + offsets(bank)[sound]))->name; }
+const char *ms_bank_id(const uint8_t *bank, uint32_t sound) { return ((const bank_sound *)(const void *)(bank + offsets(bank)[sound]))->id; }
+
 static const ms_table *find_own(uint32_t id, const ms_named *own, uint32_t n_own)
 {
     while (n_own--)

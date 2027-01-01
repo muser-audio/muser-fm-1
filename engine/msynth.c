@@ -323,6 +323,8 @@ static void voice_render(const msynth *s, ms_now *now, ms_voice *v, float *out[2
         add[p->mod[i].target] += src[p->mod[i].source] * src[p->mod[i].via] * p->mod[i].amount;
 
     base = v->pitch + s->bend * p->pitch_bend + add[MS_T_ALL];
+    if (s->vibrato > 0.0f)
+        base += now->vibrato;
     for (which = 0; which < p->n_osc; which++) {
         const ms_osc *o = &p->osc[i = p->order[which]];
         const ms_table *t = o->table;
@@ -430,6 +432,8 @@ static void voice_render(const msynth *s, ms_now *now, ms_voice *v, float *out[2
                 x[1][j] += y;
         }
     if (p->filter) {
+        if (s->wobble > 0.0f)
+            add[MS_T_CUTOFF] -= 4.0f * now->wobble;
         svf_coef(p, p->cutoff * exp2_(add[MS_T_CUTOFF] + p->keytrack * (v->pitch + s->bend * p->pitch_bend - 60.0f) / 12.0f),
                  p->resonance + add[MS_T_RES], &g, &k);
         for (c = 0; c < channels; c++)
@@ -437,6 +441,8 @@ static void voice_render(const msynth *s, ms_now *now, ms_voice *v, float *out[2
     }
     level = 1.0f - p->velocity + p->velocity * v->velocity * v->velocity * 1.6f;
     amp = src[MS_S_ENV] * level * (add[MS_T_AMP] > -1.0f ? 1.0f + add[MS_T_AMP] : 0.0f);
+    if (!p->filter && s->wobble > 0.0f)
+        amp *= 1.0f - now->wobble;
     step = (amp - v->amp) / (float)n;
     for (c = 0; c < channels; c++)
         for (j = 0; j < n; j++)
@@ -566,6 +572,15 @@ static void move(const msynth *s, ms_now *now, uint32_t n)
         now->macro[i] += (s->macro[i] - now->macro[i]) * near;
     now->wheel += (s->wheel - now->wheel) * near;
     now->pressure += (s->pressure - now->pressure) * near;
+    if (s->vibrato > 0.0f || s->wobble > 0.0f) {
+        now->vibrato_at += s->vibrato_rate * dt;
+        now->vibrato_at -= (float)(int32_t)now->vibrato_at;
+        now->wobble_at += s->wobble_rate * dt;
+        now->wobble_at -= (float)(int32_t)now->wobble_at;
+        if (!(now->chunk++ & 7u))            /* every step would cost many oscillators a new pitch each time */
+            now->vibrato += (s->vibrato * sin_(now->vibrato_at) - now->vibrato) * 0.5f;
+        now->wobble += (s->wobble * (0.5f - 0.5f * sin_(now->wobble_at < 0.75f ? now->wobble_at + 0.25f : now->wobble_at - 0.75f)) - now->wobble) * 0.1f;
+    }
     for (i = 0; i < p->n_lfo; i++) {
         float go = p->lfo[i].rate * dt;
         now->free_lfo[i] += go;
