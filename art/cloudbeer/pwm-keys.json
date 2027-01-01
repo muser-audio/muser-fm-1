@@ -1,0 +1,24 @@
+{
+ "scene": "water",
+ "colours": ["#7cc4e8", "#9bd4ec", "#bce3ee", "#dbeee6", "#fbeecb", "#7fd0d2", "#4fb0c4", "#2f8db0", "#8cc0a0", "#d8f6f2", "#ffd98a", "#ffedb0", "#fff8dc", "#e4604e", "#8a5a3c", "#ffffff"],
+ "set": {"horizon": 104, "sun_x": 190, "sun_y": 86, "sun_size": 80, "stars": 0, "swell": 80, "glints": 170, "hills": 120, "fall": 0, "rings": 255, "drift": 90},
+ "knobs": [{"by": "macro1", "set": "swell", "amount": 175}, {"by": "delay", "set": "glints", "amount": 85}],
+ "sprites": [
+  {"name": "boat", "frames": [
+   [
+    ".......e.......",
+    "......de.......",
+    ".....ddef......",
+    "....dddeff.....",
+    "....dddeff.....",
+    "...ddddefff....",
+    "..dddddeffff...",
+    ".ddddddefffff..",
+    ".......e.......",
+    "ebbbbbbbbbbbbbe",
+    ".eeeeeeeeeeeee.",
+    "..eeeeeeeeeee..",
+    "...eeeeeeeee..."]
+  ]}
+ ]
+}

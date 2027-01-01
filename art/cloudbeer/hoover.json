@@ -1,0 +1,59 @@
+{
+ "scene": "spark",
+ "colours": ["#04061a", "#081030", "#102048", "#1c3c58", "#346458", "#2a5a34", "#1c4028", "#102818", "#2a8a70", "#60d8a0", "#7a8498", "#90f0d0", "#f8ff80", "#ff5a70", "#3a4258", "#f4fff4"],
+ "set": {"rate": 26, "speed": 90, "gravity": 124, "spread": 45, "drag": 0, "life": 42, "swirl": 30, "from_y": 240, "stars": 170, "glow": 150, "trail": 0, "floor": 0},
+ "knobs": [{"by": "macro1", "set": "rate", "amount": 120}, {"by": "macro1", "set": "swirl", "amount": 150}, {"by": "macro2", "set": "glow", "amount": 100}, {"by": "reverb", "set": "stars", "amount": 85}],
+ "sprites": [
+  {"name": "cow", "frames": [
+   [
+    ".......f",
+    "fffeefff",
+    "feeffffe",
+    "ffffff..",
+    "f.f.f...",
+    "f.f.f..."]
+  ]},
+  {"name": "ufo", "frames": [
+   [
+    "...................bbbbbbb...................",
+    ".................bbbbbbbbbbb.................",
+    "................bbbbbbbbbbbbb................",
+    "...............bbbffffbbbbbbbb...............",
+    "..............bbbffffffbbbbbbbb..............",
+    "..............bbbbffffbbbbbbbbb..............",
+    ".............aaaaaaaaaaaaaaaaaaa.............",
+    ".......a99999999999999999999999999999a.......",
+    "...a9999999999999999999999999999999999999a...",
+    "..a999999999999999999999999999999999999999a..",
+    ".aa999999999999999999999999999999999999999aa.",
+    ".aaaaacc999999dd999999cc999999dd999999ccaaaa.",
+    "..aaaaccaaaaaadda99999cc9999aaddaaaaaaccaaa..",
+    "...aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...",
+    ".......aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.......",
+    ".............aaaeeeeeeeeeeeeeaaa.............",
+    "................eeeeeeeeeeeee................",
+    ".............................................",
+    "............................................."],
+   [
+    "...................bbbbbbb...................",
+    ".................bbbbbbbbbbb.................",
+    "................bbbbbbbbbbbbb................",
+    "...............bbbffffbbbbbbbb...............",
+    "..............bbbffffffbbbbbbbb..............",
+    "..............bbbbffffbbbbbbbbb..............",
+    ".............aaaaaaaaaaaaaaaaaaa.............",
+    ".......a99999999999999999999999999999a.......",
+    "...a9999999999999999999999999999999999999a...",
+    "..a999999999999999999999999999999999999999a..",
+    ".aa999999999999999999999999999999999999999aa.",
+    ".aaaaadd999999cc999999dd999999cc999999ddaaaa.",
+    "..aaaaddaaaaaacca99999dd9999aaccaaaaaaddaaa..",
+    "...aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...",
+    ".......aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.......",
+    ".............aaaeeeeeeeeeeeeeaaa.............",
+    "................eeeeeeeeeeeee................",
+    ".............................................",
+    "............................................."]
+  ]}
+ ]
+}

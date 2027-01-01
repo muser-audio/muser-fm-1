@@ -1,0 +1,27 @@
+{
+ "scene": "bars",
+ "colours": ["#0c0a2c", "#241450", "#54207a", "#a03a84", "#f07a78", "#503a78", "#281a4c", "#1a1238", "#3a2868", "#ff8ac0", "#c04a90", "#ffb050", "#ffe890", "#50e0f0", "#181030", "#fff8e8"],
+ "set": {"style": 64, "floor": 214, "width": 150, "height": 220, "fall": 130, "joints": 0, "throw": 60, "stars": 90, "sun_x": 180, "sun_y": 56, "sun_size": 70},
+ "knobs": [{"by": "macro1", "set": "height", "amount": 35}, {"by": "macro1", "set": "throw", "amount": 140}, {"by": "reverb", "set": "stars", "amount": 165}],
+ "sprites": [
+  {"name": "spark", "frames": [
+   [
+    ".c.",
+    "cfc",
+    ".c."],
+   [
+    "...",
+    ".c.",
+    "..."]
+  ]},
+  {"name": "note", "frames": [
+   [
+    "..ff.",
+    "..f.f",
+    "..f..",
+    ".bf..",
+    "bbf..",
+    ".b..."]
+  ]}
+ ]
+}

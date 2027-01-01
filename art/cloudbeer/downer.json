@@ -1,0 +1,22 @@
+{
+ "scene": "spark",
+ "colours": ["#080614", "#141030", "#2c1c50", "#5c3470", "#a05c80", "#5a3a58", "#2e2038", "#1c1424", "#3a2860", "#8050a0", "#f06828", "#ff9a40", "#fff0a0", "#e04020", "#281420", "#ffffff"],
+ "set": {"rate": 10, "speed": 90, "gravity": 150, "spread": 150, "drag": 0, "life": 180, "swirl": 0, "from_y": 0, "stars": 200, "glow": 0, "trail": 255, "floor": 232},
+ "knobs": [{"by": "macro1", "set": "life", "amount": 75}, {"by": "reverb", "set": "stars", "amount": 55}, {"by": "delay", "set": "rate", "amount": 60}],
+ "sprites": [
+  {"name": "meteor", "frames": [
+   [
+    ".bbb.",
+    "bcfcb",
+    "bffcb",
+    "bccbb",
+    ".bbb."],
+   [
+    ".bbb.",
+    "bcfcb",
+    "bffcb",
+    "bccbb",
+    ".bbb."]
+  ]}
+ ]
+}

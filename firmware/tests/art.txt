@@ -1,4 +1,4 @@
-# pictures: ./bank.sh cloudbeer/warm-pad cloudbeer/kalimba cloudbeer/supersaw cloudbeer/acid-bass, then as basic.txt
+# pictures: ./bank.sh cloudbeer/warm-pad cloudbeer/kalimba cloudbeer/poly-keys cloudbeer/acid-bass, then as basic.txt
 wait 600
 expect art 1
 shot art-name.png
@@ -18,11 +18,11 @@ wait 900
 midi 90 48 64
 wait 900
 shot art-grow.png
-# one without a picture has the bars, and back
+# the road
 turn PRESET 1
 wait 100
-expect art 0
-shot art-none.png
+expect art 1
+shot art-road.png
 turn PRESET 1
 wait 2000
 midi 90 24 64

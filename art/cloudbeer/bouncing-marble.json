@@ -1,0 +1,44 @@
+{
+ "scene": "spark",
+ "colours": ["#2a3c54", "#46607c", "#7490a4", "#a8bec4", "#dce4dc", "#c8ccc8", "#98a0a4", "#70787e", "#5a7a90", "#a0c0cc", "#2a88e0", "#f06a50", "#60d090", "#1858a0", "#b03a30", "#ffffff"],
+ "set": {"rate": 0, "speed": 30, "gravity": 235, "spread": 120, "drag": 0, "life": 130, "swirl": 0, "from_y": 40, "stars": 0, "glow": 0, "trail": 0, "floor": 204},
+ "knobs": [{"by": "reverb", "set": "life", "amount": 120}, {"by": "delay", "set": "spread", "amount": 130}],
+ "sprites": [
+  {"name": "blue", "frames": [
+   [
+    "...aaa...",
+    "..aaaaa..",
+    ".affaaaa.",
+    "aaffaaaad",
+    "aaaaaaaad",
+    "aaaaaaadd",
+    ".aaaaadd.",
+    "..aaadd..",
+    "...ddd..."]
+  ]},
+  {"name": "red", "frames": [
+   [
+    "...bbb...",
+    "..bbbbb..",
+    ".bffbbbb.",
+    "bbffbbbbe",
+    "bbbbbbbbe",
+    "bbbbbbbee",
+    ".bbbbbee.",
+    "..bbbee..",
+    "...eee..."]
+  ]},
+  {"name": "green", "frames": [
+   [
+    "...ccc...",
+    "..ccccc..",
+    ".cffcccc.",
+    "ccffcccc9",
+    "cccccccc9",
+    "ccccccc99",
+    ".ccccc99.",
+    "..ccc99..",
+    "...999..."]
+  ]}
+ ]
+}

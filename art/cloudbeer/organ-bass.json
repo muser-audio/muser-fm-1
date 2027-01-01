@@ -1,0 +1,18 @@
+{
+ "scene": "bars",
+ "colours": ["#0c0706", "#1c100c", "#341c12", "#583018", "#8a5020", "#6a3a1c", "#3a2012", "#20120a", "#241410", "#c08040", "#8a5a28", "#b8823c", "#e6bc6a", "#ffcf60", "#3c2410", "#fff0c0"],
+ "set": {"style": 128, "floor": 210, "width": 140, "height": 230, "fall": 100, "joints": 0, "throw": 40, "stars": 0, "sun_x": 200, "sun_y": 50, "sun_size": 0},
+ "knobs": [{"by": "macro1", "set": "height", "amount": 25}, {"by": "macro1", "set": "throw", "amount": 120}, {"by": "reverb", "set": "stars", "amount": 110}],
+ "sprites": [
+  {"name": "smoke", "frames": [
+   [
+    ".4.",
+    "444",
+    ".4."],
+   [
+    "4.4",
+    ".4.",
+    "4.4"]
+  ]}
+ ]
+}

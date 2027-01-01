@@ -1,0 +1,22 @@
+{
+ "scene": "spark",
+ "colours": ["#050818", "#0a1230", "#141e50", "#263070", "#40508c", "#2c3460", "#161c3c", "#0c1026", "#1a2860", "#3a58b0", "#ff4a90", "#ffb040", "#ffe880", "#50f0d0", "#b070ff", "#ffffff"],
+ "set": {"rate": 110, "speed": 255, "gravity": 175, "spread": 70, "drag": 10, "life": 100, "swirl": 20, "from_y": 228, "stars": 120, "glow": 0, "trail": 220, "floor": 230},
+ "knobs": [{"by": "macro1", "set": "life", "amount": 120}, {"by": "reverb", "set": "stars", "amount": 135}, {"by": "delay", "set": "trail", "amount": 35}],
+ "sprites": [
+  {"name": "gold", "frames": [
+   [
+    ".c.",
+    "cfc",
+    ".c."],
+   [
+    ".c.",
+    "cfc",
+    ".c."],
+   [
+    "c.c",
+    "...",
+    "c.c"]
+  ]}
+ ]
+}

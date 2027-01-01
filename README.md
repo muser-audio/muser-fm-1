@@ -35,7 +35,7 @@ without a picture has a figure made from its name.
 ## The pictures
 
 A sound can have a picture that lives from what is played: `art/OWNER/NAME.json`, 0.2 to 2 KB in the bank. It is data only: one of
-three scenes of the engine (`water`, `grow`, `spark`: `engine/msart.c`), 16 colours, settings, what the knobs do to them, and little
+six scenes of the engine (`water`, `grow`, `spark`, `road`, `bars`, `pulse`: `engine/msart.c`), 16 colours, settings, what the knobs do to them, and little
 pixel drawings. `tools/art.py` says what is in the file. The FM-1 draws it at 120 x 120 pixels, twice as large, 30 times a second;
 a sound without one has the bars. `tools/show.c` makes a film of one on the computer, `firmware/tests/art.txt` tests them in the simulator.
 

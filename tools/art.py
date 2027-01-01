@@ -1,21 +1,28 @@
 """A sound's picture, art/OWNER/NAME.json, as the bytes engine/msart.h calls ms_art.
 
-{"scene": "water" | "grow" | "spark",
+{"scene": "water" | "grow" | "spark" | "road" | "bars" | "pulse",
  "colours": 16 of "#rrggbb": 0-4 the sky from the top, 5-7 water or ground from far to near, 8 hills, 9 stems and glints, 10-14 the sound's own, 15 the lightest,
  "set": {setting: 0..255, ...}, "knobs": [{"by": "macro1".."macro4" | "delay" | "reverb" | "wheel", "set": setting, "amount": -255..255}, ...],
  "sprites": [{"name": ..., "frames": [["..a..", ...], ...]}, ...]}        a pixel is a colour in hex, . lets through what is behind
 
 water: one sprite, which floats while a note sounds, or falls in (fall: 255). grow: the flowers (frames: bud, half open, open, open), then
 the leaf, then what flies about (2 frames). spark: what the notes throw (its frames: its life), then the one in the middle (on a floor its frames turn, in the air they open with the sound, like a mouth).
+road: what a note sends along it (frames: from far to near), then who drives (frames: 10 a second). bars (style 0: a meter, 64: houses,
+128: pipes, 192: keys; joints: a bamboo's, or with keys a marimba): what flies up. pulse: what flies up, then the one in the middle, like
+a mouth; its waves have colours 5-7, and come with the notes, or with what is heard (rate 0).
 """
 import json
 import struct
+from itertools import groupby
 from pathlib import Path
 
 SCENES = {
     "water": "horizon sun_x sun_y sun_size stars swell glints hills fall rings drift".split(),
     "grow": "ground rise sway leaves height stars petals stay sun_x sun_y sun_size fliers".split(),
     "spark": "rate speed gravity spread drag life swirl from_y stars glow trail floor".split(),
+    "road": "horizon speed sun_size slices stars hills lines lanes sway".split(),
+    "bars": "style floor width height fall joints throw stars sun_x sun_y sun_size".split(),
+    "pulse": "speed width rate y stars shake throw".split(),
 }
 BY = ["macro1", "macro2", "macro3", "macro4", "delay", "reverb", "wheel"]
 PARAMS, KNOBS, SPRITES = 12, 6, 6
@@ -46,9 +53,10 @@ def pack(path):
         w, h = len(s["frames"][0][0]), len(s["frames"][0])
         if any(len(f) != h or any(len(row) != w for row in f) for f in s["frames"]):
             no(f"sprite {s.get('name')}: its rows and frames differ in size")
-        table += struct.pack("<4BI", w, h, len(s["frames"]), 0, HEAD + len(data))
-        for row in (row for f in s["frames"] for row in f):
-            px = [0 if c == "." else int(c, 16) for c in row] + [0] * (w % 2)
-            data += bytes(px[i] | px[i + 1] << 4 for i in range(0, len(px), 2))
+        rows = [[0 if c == "." else int(c, 16) for c in row] for f in s["frames"] for row in f]
+        plain = b"".join(bytes(a | b << 4 for a, b in zip(row[::2], (row + [0])[1::2])) for row in rows)
+        runs = b"".join(bytes((min(n - k, 16) - 1) << 4 | c for k in range(0, n, 16)) for c, n in ((c, len(list(g))) for c, g in groupby(sum(rows, []))))
+        table += struct.pack("<4BI", w, h, len(s["frames"]), len(runs) < len(plain), HEAD + len(data))
+        data += min(plain, runs, key=len)
     out = head + table.ljust(8 * SPRITES, b"\0") + data
     return out + b"\0" * (-len(out) % 4)

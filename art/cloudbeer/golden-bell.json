@@ -1,0 +1,98 @@
+{
+ "scene": "grow",
+ "colours": ["#e0863a", "#eda24c", "#f7bf63", "#fcd98a", "#fff0bd", "#d8b04a", "#8a5a1e", "#b98a2c", "#c99a50", "#5e7a2a", "#f6b21b", "#ffd23f", "#ffe98a", "#c98a2c", "#6b3d18", "#fffbe6"],
+ "set": {"ground": 196, "rise": 90, "sway": 50, "leaves": 220, "height": 190, "stars": 0, "petals": 90, "stay": 40, "sun_x": 128, "sun_y": 70, "sun_size": 130, "fliers": 80},
+ "knobs": [{"by": "reverb", "set": "petals", "amount": 165}, {"by": "delay", "set": "fliers", "amount": 100}],
+ "sprites": [
+  {"name": "sunflower", "frames": [
+   [
+    ".................",
+    ".................",
+    ".................",
+    ".................",
+    ".................",
+    ".................",
+    ".......999.......",
+    "......99999......",
+    "......99999......",
+    "......99999......",
+    "......99999......",
+    ".......999.......",
+    ".................",
+    ".................",
+    ".................",
+    ".................",
+    "................."],
+   [
+    ".................",
+    ".................",
+    ".................",
+    ".................",
+    ".................",
+    ".......bbb.......",
+    "......bbbbb......",
+    ".....9bbbbb9.....",
+    ".....9bbbbb9.....",
+    ".....99bbb99.....",
+    ".....9999999.....",
+    "......99999......",
+    ".......999.......",
+    ".................",
+    ".................",
+    ".................",
+    "................."],
+   [
+    ".......aaa.......",
+    "....bb.aaa.bb....",
+    "....bb.aaa.bb....",
+    "....bbbaaabbb....",
+    ".aaa.bbaabbb.aaa.",
+    ".aaaabeeeeeaaaaa.",
+    "...aaeeeeeeeaa...",
+    "bbbbaeedeeeeabbbb",
+    "bbbbbeeeedeebbbbb",
+    "bbbbbeedeeeeabbbb",
+    "...aaeeeeeeeaa...",
+    ".aaaaaeeeeebaaaa.",
+    ".aaa.bbbaabb.aaa.",
+    "....bbbaaabbb....",
+    "....bb.aaa.bb....",
+    "....bb.aaa.bb....",
+    ".......aaa......."],
+   [
+    ".....b...aa......",
+    ".....bb.aaa..b...",
+    ".....bb.aaa.bb...",
+    ".aaa.bbbaa.bbb...",
+    "..aaa.bbaabbb....",
+    "...aaaeeeeeb.aaaa",
+    "bbb.aeeeeeeeaaaa.",
+    "bbbbbeedeeeeaa...",
+    ".bbbbeeeedeebbbb.",
+    "...aaeedeeeebbbbb",
+    ".aaaaeeeeeeea.bbb",
+    "aaaa.beeeeeaaa...",
+    "....bbbaabb.aaa..",
+    "...bbb.aabbb.aaa.",
+    "...bb.aaa.bb.....",
+    "...b..aaa.bb.....",
+    "......aa...b....."]
+  ]},
+  {"name": "leaf", "frames": [
+   [
+    "..99",
+    "9999",
+    "999."]
+  ]},
+  {"name": "bee", "frames": [
+   [
+    "f.f.",
+    "edee",
+    "eded"],
+   [
+    "....",
+    "edee",
+    "fdfd"]
+  ]}
+ ]
+}

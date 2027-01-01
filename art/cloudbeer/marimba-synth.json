@@ -1,0 +1,21 @@
+{
+ "scene": "bars",
+ "colours": ["#0c3a34", "#16584a", "#2a7c58", "#5aa468", "#a8cc80", "#3a2a1a", "#2a1c12", "#1c120c", "#6a8a50", "#e0c070", "#a8602c", "#c8803c", "#f0b45c", "#e85a4a", "#7a3c1a", "#ffe8b0"],
+ "set": {"style": 192, "floor": 136, "width": 130, "height": 190, "fall": 130, "joints": 40, "throw": 90, "stars": 0, "sun_x": 60, "sun_y": 50, "sun_size": 50},
+ "knobs": [{"by": "reverb", "set": "throw", "amount": 120}],
+ "sprites": [
+  {"name": "parrot feather", "frames": [
+   [
+    "..d",
+    "ddd",
+    "dd.",
+    "9.."]
+  ]},
+  {"name": "leaf", "frames": [
+   [
+    "..b",
+    "bb.",
+    "b.."]
+  ]}
+ ]
+}

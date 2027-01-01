@@ -1,0 +1,42 @@
+{
+ "scene": "water",
+ "colours": ["#6b5b95", "#9a78a8", "#c995b0", "#ecb8b0", "#fbdcc0", "#8a7ab0", "#5f6aa0", "#3f4c84", "#8a70a0", "#f6d0cc", "#f3a6a0", "#ffcdb8", "#ffe9d2", "#f08a4b", "#2a2240", "#ffffff"],
+ "set": {"horizon": 100, "sun_x": 80, "sun_y": 72, "sun_size": 110, "stars": 20, "swell": 40, "glints": 90, "hills": 90, "fall": 0, "rings": 0, "drift": 120},
+ "knobs": [{"by": "macro1", "set": "sun_y", "amount": 50}, {"by": "macro2", "set": "swell", "amount": 120}, {"by": "reverb", "set": "stars", "amount": 120}],
+ "sprites": [
+  {"name": "swan", "frames": [
+   [
+    "..........eee....",
+    ".........efffe...",
+    ".........efffeeee",
+    "..........efffddd",
+    "...ee......effeee",
+    "..ecce.....effe..",
+    ".ecccceeee.effe..",
+    ".ecccccfffeeffe..",
+    "ecccccccffffffe..",
+    ".efffccccfffffe..",
+    "effffffffffffffe.",
+    "effffffffffffffe.",
+    ".effffffffffffe..",
+    "..effffffffffe...",
+    "...eeeffffeee...."],
+   [
+    "..........eee....",
+    ".........efffe...",
+    ".........efffeeee",
+    "..........efffddd",
+    "....ee.....effeee",
+    "...ecce....effe..",
+    "..ecccceee.effe..",
+    ".eccccccffeeffe..",
+    "eccccccccfffffe..",
+    ".efffcccccffffe..",
+    "effffffffffffffe.",
+    "effffffffffffffe.",
+    ".effffffffffffe..",
+    "..effffffffffe...",
+    "...eeeffffeee...."]
+  ]}
+ ]
+}

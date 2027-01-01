@@ -1,0 +1,73 @@
+{
+ "scene": "spark",
+ "colours": ["#2c2a50", "#4a4274", "#766090", "#a888a8", "#dcb8b8", "#8a5a5a", "#5a3a48", "#3c2838", "#6a5c94", "#c8a8c0", "#e8a860", "#f8d8b0", "#fff0d0", "#b87838", "#3a2030", "#fff8ec"],
+ "set": {"rate": 18, "speed": 60, "gravity": 108, "spread": 70, "drag": 40, "life": 170, "swirl": 130, "from_y": 168, "stars": 90, "glow": 170, "trail": 0, "floor": 206},
+ "knobs": [{"by": "reverb", "set": "stars", "amount": 165}, {"by": "delay", "set": "swirl", "amount": 100}],
+ "sprites": [
+  {"name": "heart", "frames": [
+   [
+    ".a.a.",
+    "abaaa",
+    "aaaaa",
+    ".aaa.",
+    "..a.."]
+  ]},
+  {"name": "z", "frames": [
+   [
+    "ffff",
+    "..f.",
+    ".f..",
+    "ffff"]
+  ]},
+  {"name": "cat", "frames": [
+   [
+    ".....................................",
+    "..............a......................",
+    "...a.........aa......................",
+    "...aa.......aaa......................",
+    "...aba.....aaba......................",
+    "...abbaaaaaabba......................",
+    "...aaaaaaaaaaba......................",
+    "...aaaaaaaaaaaaaaaaaaaaaa............",
+    "..aaaaaaaaaaaaaaaaaddaaaddaaa........",
+    "..aaaaaaaaaaaaaaaaaddaaaddaaaaa......",
+    "..aaaaaaaaaaaaaaaaaddaaaddaaadda.....",
+    "..aaeeeaaaaeeeaaaaaddaaaddaaaddaa....",
+    "..aaaaaaaaaaaaaaaaaddaaaddaaaddaaa...",
+    "..aaaaaabbaaaaaaaaaaaaaaaaaaaddaaaa..",
+    "...aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa..",
+    "....aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa..",
+    ".....aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa..",
+    "......aaaaaaaaaaaaaaaaaaaaaaaaaaadd..",
+    ".......aaaaaaaaaaaaaaaaaaaaaaaaddddd.",
+    "......aaaaaaaaaaaaaaaaaaaaaaaddddddd.",
+    "......aaaaaaaaaaaaaaaaaaaaaaddddddd..",
+    "......aaaaaaaaaaaaaaaaaaaaaaddddda...",
+    "......aaaaaaaaaaaaaaaaaaaaaaaddaaa..."],
+   [
+    ".....................................",
+    "..............a......................",
+    "...a.........aa......................",
+    "...aa.......aaa......................",
+    "...aba.....aaba......................",
+    "...abbaaaaaabba......................",
+    "...aaaaaaaaaaba......................",
+    "...aaaaaaaaaaaaaaaaaaaaaa............",
+    "..aaaaaaaaaaaaaaaaaaaaaaaaaaa........",
+    "..aaaaaaaaaaaaaaaaaddaaaddaaaaa......",
+    "..aaaaaaaaaaaaaaaaaddaaaddaaadda.....",
+    "..aaeeeaaaaeeeaaaaaddaaaddaaaddaa....",
+    "..aaaaaaaaaaaaaaaaaddaaaddaaaddaaa...",
+    "..aaaaaabbaaaaaaaaaaaaaaaaaaaddaaaa..",
+    "...aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa..",
+    "....aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa..",
+    ".....aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa..",
+    "......aaaaaaaaaaaaaaaaaaaaaaaaaaadd..",
+    ".......aaaaaaaaaaaaaaaaaaaaaaaaadddd.",
+    "......aaaaaaaaaaaaaaaaaaaaaaaadddddd.",
+    "......aaaaaaaaaaaaaaaaaaaaaaadddddd..",
+    "......aaaaaaaaaaaaaaaaaaaaaaadddda...",
+    "......aaaaaaaaaaaaaaaaaaaaaaaaddaa..."]
+  ]}
+ ]
+}

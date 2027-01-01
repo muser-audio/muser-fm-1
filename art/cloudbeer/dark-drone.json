@@ -1,0 +1,58 @@
+{
+ "scene": "water",
+ "colours": ["#050306", "#12060c", "#260a12", "#451018", "#6a1a1c", "#30101a", "#1c0a14", "#0c060c", "#080406", "#5a1c22", "#7a2420", "#a83a28", "#d05a30", "#ffb52e", "#300c10", "#ffe08a"],
+ "set": {"horizon": 90, "sun_x": 128, "sun_y": 66, "sun_size": 130, "stars": 10, "swell": 60, "glints": 60, "hills": 230, "fall": 0, "rings": 0, "drift": 15},
+ "knobs": [{"by": "reverb", "set": "glints", "amount": 150}],
+ "sprites": [
+  {"name": "eyes", "frames": [
+   [
+    "...............",
+    ".ddedd...ddedd.",
+    ".ddedd...ddedd.",
+    "dddeddd.dddeddd",
+    ".ddedd...ddedd.",
+    ".ddedd...ddedd.",
+    "..............."],
+   [
+    "...............",
+    ".ddedd...ddedd.",
+    ".ddedd...ddedd.",
+    "dddeddd.dddeddd",
+    ".ddedd...ddedd.",
+    ".ddedd...ddedd.",
+    "..............."],
+   [
+    "...............",
+    ".ddedd...ddedd.",
+    ".ddedd...ddedd.",
+    "dddeddd.dddeddd",
+    ".ddedd...ddedd.",
+    ".ddedd...ddedd.",
+    "..............."],
+   [
+    "...............",
+    "...............",
+    ".ddddd...ddddd.",
+    "dddeddd.dddeddd",
+    ".ddddd...ddddd.",
+    "...............",
+    "..............."],
+   [
+    "...............",
+    "...............",
+    "...............",
+    ".eeeee...eeeee.",
+    "...............",
+    "...............",
+    "..............."],
+   [
+    "...............",
+    "...............",
+    ".ddddd...ddddd.",
+    "dddeddd.dddeddd",
+    ".ddddd...ddddd.",
+    "...............",
+    "..............."]
+  ]}
+ ]
+}

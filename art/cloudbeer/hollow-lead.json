@@ -1,0 +1,19 @@
+{
+ "scene": "bars",
+ "colours": ["#3a6a5a", "#6a9a74", "#9cc490", "#cce2b0", "#f4f4d6", "#7a9a5a", "#3a5a34", "#28422a", "#8ab07a", "#4a7a3a", "#5a9a40", "#84c058", "#c0e48a", "#f0785a", "#2e5a28", "#f8ffe0"],
+ "set": {"style": 128, "floor": 232, "width": 70, "height": 240, "fall": 70, "joints": 150, "throw": 90, "stars": 0, "sun_x": 190, "sun_y": 56, "sun_size": 100},
+ "knobs": [{"by": "macro1", "set": "throw", "amount": 120}, {"by": "reverb", "set": "sun_size", "amount": 60}],
+ "sprites": [
+  {"name": "leaf", "frames": [
+   [
+    "..bb",
+    ".ab.",
+    "a..."]
+  ]},
+  {"name": "petal", "frames": [
+   [
+    "dd",
+    "d."]
+  ]}
+ ]
+}

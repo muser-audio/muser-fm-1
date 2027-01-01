@@ -1,0 +1,26 @@
+{
+ "scene": "water",
+ "colours": ["#3c8f9a", "#5fb0ac", "#8ccbb8", "#bfe2c4", "#f2f0cf", "#4aa39e", "#2c7f8a", "#175a6c", "#4f8f78", "#a8e0d0", "#e8d28a", "#f2e4a8", "#fff6cc", "#b8793a", "#5a4a30", "#ffffff"],
+ "set": {"horizon": 96, "sun_x": 60, "sun_y": 84, "sun_size": 90, "stars": 0, "swell": 150, "glints": 150, "hills": 70, "fall": 0, "rings": 255, "drift": 100},
+ "knobs": [{"by": "reverb", "set": "swell", "amount": 100}],
+ "sprites": [
+  {"name": "bottle", "frames": [
+   [
+    "...ddd...",
+    "...ddd...",
+    "...ddd...",
+    "...bbb...",
+    "...bbb...",
+    "...bbb...",
+    "...bbb...",
+    ".cbbbbbb.",
+    ".cbfffbb.",
+    ".cbeefbb.",
+    "bcbfffbbb",
+    ".cbfffbb.",
+    ".cbbbbbb.",
+    ".bbbbbbb.",
+    "...bbb..."]
+  ]}
+ ]
+}

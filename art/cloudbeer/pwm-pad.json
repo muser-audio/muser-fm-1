@@ -1,0 +1,38 @@
+{
+ "scene": "water",
+ "colours": ["#05102a", "#0a2444", "#125058", "#23907a", "#7fe0a0", "#1c6a70", "#103e58", "#071c36", "#0a1a30", "#5cc8b0", "#3a78b8", "#9ad0e8", "#d8fff0", "#7fd6ff", "#2a5a90", "#f2fffa"],
+ "set": {"horizon": 112, "sun_x": 180, "sun_y": 90, "sun_size": 40, "stars": 170, "swell": 120, "glints": 120, "hills": 170, "fall": 0, "rings": 255, "drift": 40},
+ "knobs": [{"by": "macro1", "set": "sun_y", "amount": 25}, {"by": "macro1", "set": "glints", "amount": 130}, {"by": "reverb", "set": "stars", "amount": 85}],
+ "sprites": [
+  {"name": "whale", "frames": [
+   [
+    ".......................",
+    "........fff............",
+    "........fff...........a",
+    "........ff...........aa",
+    "....................aa.",
+    ".......aaaaaaaa.....aa.",
+    ".....aaaaaaaaaaaa..aaa.",
+    "...aaaaaaaaaaaaaaaaaa..",
+    "..aaafaaaaaaaaaaaaaaa..",
+    "..aaaaaaaaaaaaaaaaaaa..",
+    "..bbbbbbbbbbbbbbbbba...",
+    "..bbbbbbbbbbbbbbbbbb...",
+    "..bbbbbbbbbbbbbbbbbb..."],
+   [
+    ".......................",
+    ".......ff..f...........",
+    "........f.f............",
+    "........ff...........aa",
+    "....................aa.",
+    ".......aaaaaaaa.....aa.",
+    ".....aaaaaaaaaaaa..aaa.",
+    "...aaaaaaaaaaaaaaaaaa..",
+    "..aaafaaaaaaaaaaaaaaa..",
+    "..aaaaaaaaaaaaaaaaaaa..",
+    "..bbbbbbbbbbbbbbbbba...",
+    "..bbbbbbbbbbbbbbbbbb...",
+    "..bbbbbbbbbbbbbbbbbb..."]
+  ]}
+ ]
+}

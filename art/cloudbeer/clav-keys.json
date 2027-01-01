@@ -1,0 +1,25 @@
+{
+ "scene": "bars",
+ "colours": ["#3a1a10", "#6a2c14", "#a84a18", "#dc7a24", "#f6b04a", "#8a3a14", "#4a1e10", "#2c120c", "#c06020", "#f0c060", "#c04a20", "#f6e3c0", "#ff9a2a", "#5a8a50", "#2a1410", "#fffaf0"],
+ "set": {"style": 192, "floor": 150, "width": 90, "height": 190, "fall": 170, "joints": 0, "throw": 150, "stars": 0, "sun_x": 128, "sun_y": 70, "sun_size": 120},
+ "knobs": [{"by": "macro1", "set": "throw", "amount": 105}, {"by": "delay", "set": "sun_size", "amount": 80}],
+ "sprites": [
+  {"name": "flower", "frames": [
+   [
+    ".d.d.",
+    "ddcdd",
+    ".cfc.",
+    "ddcdd",
+    ".d.d."]
+  ]},
+  {"name": "note", "frames": [
+   [
+    "..ff.",
+    "..f.f",
+    "..f..",
+    ".bf..",
+    "bbf..",
+    ".b..."]
+  ]}
+ ]
+}
