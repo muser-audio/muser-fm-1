@@ -1,5 +1,5 @@
 {
-  "what": "A wavetable synth and a grand piano, with moving pixel pictures that react to what you play. Plug sounds in and out from its web page (the editor link), after installing: it starts empty. Arpeggiator, scales, chords, delay, reverb, and your own edits saved on the FM-1.",
+  "what": "A wavetable synth with moving pixel pictures that react to what you play. Plug sounds in and out from its web page (the editor link), after installing: it starts empty. Arpeggiator, scales, chords, delay, reverb, and your own edits saved on the FM-1.",
   "author": "Cloudbeer",
   "verify": "hub-2b62b052",
   "kinds": [
@@ -9,5 +9,5 @@
   "cheat": "https://github.com/muser-audio/muser-fm-1#on-the-fm-1",
   "image": "firmware/card.png",
   "color": "#F27848",
-  "sounds": "licensed: grand piano measured from Salamander Grand Piano V3 by Alexander Holm, CC BY 3.0; all other sounds from our own muser-yinse, Apache-2.0"
+  "sounds": "licensed: the firmware carries no sounds; the starter set is our own muser-yinse, Apache-2.0. One optional sound on the web page, a grand piano, is measured from Salamander Grand Piano V3 by Alexander Holm, CC BY 3.0"
 }
