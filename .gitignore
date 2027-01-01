@@ -1,0 +1,7 @@
+/third_party/
+/firmware/build/
+/firmware/web/
+/firmware/patch.h
+/firmware/patch.tmp
+__pycache__/
+.DS_Store

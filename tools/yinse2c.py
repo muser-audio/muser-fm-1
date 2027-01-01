@@ -1,0 +1,268 @@
+#!/usr/bin/env -S uv run
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["numpy"]
+# ///
+"""Turn a muser synth sound into a C table for engine/msynth.c.
+
+    uv run tools/yinse2c.py YINSE_ROOT cloudbeer/restless-bass > firmware/patch.h      (or the path of a .yinse.json)
+
+Anything the engine does not play is an error, never left out quietly.
+"""
+import json
+import math
+import re
+import sys
+import wave
+from pathlib import Path
+
+import numpy as np
+
+MAX = dict(osc=2, unison=4, lfo=2, macros=4, voices=6)
+TOP = 511           # harmonics kept in the brightest rung (muser: 1023); 4 samples a period at least
+FILTERS = ["off", "lp12", "lp24", "hp12", "hp24", "bp12", "notch"]
+SHAPES = ["sine", "triangle", "saw_up", "saw_down", "square", "chaos"]
+INFO = {"format", "version", "name", "zh", "description", "kind", "source", "license"}
+M64 = (1 << 64) - 1
+
+
+def die(what):
+    sys.exit(f"yinse2c: {what}")
+
+
+def take(where, given, **known):
+    """the fields of one object with muser's defaults; a field not in `known` stops the conversion"""
+    extra = set(given) - set(known)
+    if extra:
+        die(f"{where}: not supported by the FM-1 engine: {', '.join(sorted(extra))}")
+    return {**known, **given}
+
+
+def only(where, d, **allowed):
+    for k, v in allowed.items():
+        if d.pop(k) != v:
+            die(f"{where}.{k}: only {v!r} is supported")
+
+
+# --- wavetables ---
+def ladder(top):
+    out, step = [top], 1
+    while out[-1] > 1:
+        n = max(1, int(top * 0.5 ** (step / 2)))
+        if n < out[-1]:
+            out.append(n)
+        step += 1
+    return out
+
+
+def read_table(root, spec):
+    m = re.fullmatch(r"yinse:wavetable/([\w-]+)/([\w-]+)", spec) if isinstance(spec, str) else None
+    if not m:
+        die(f"wavetable {spec!r}: only yinse:wavetable/<owner>/<name>")
+    folder = root / "wavetables" / m[1] / m[2]
+    size = json.loads((folder / "meta.json").read_text())["frame"]
+    with wave.open(str(folder / f"{m[2]}.wav")) as w:
+        if (w.getsampwidth(), w.getnchannels()) != (2, 1):
+            die(f"{spec}: a 16-bit mono wav is needed")
+        x = np.frombuffer(w.readframes(w.getnframes()), "<i2") / 32768.0
+    x = x[: len(x) // size * size].reshape(-1, size)
+    if not 1 <= len(x) <= 255:
+        die(f"{spec}: {len(x)} frames")
+    return x * 0.5 / np.sqrt((x ** 2).mean(1)).max()     # as muser: the loudest frame at an RMS of 0.5
+
+
+def table_c(name, frames):
+    size = frames.shape[1]
+    spectrum = np.fft.rfft(frames, axis=1)
+    levels = []
+    for h in ladder(min(TOP, (size - 1) // 2)):
+        n = max(256, 1 << math.ceil(math.log2(4 * h)))
+        bins = np.zeros((len(frames), n // 2 + 1), complex)
+        bins[:, : h + 1] = spectrum[:, : h + 1]
+        y = np.fft.irfft(bins, n, axis=1) * n / size
+        levels.append((h, n, np.concatenate([y[:, -1:], y, y[:, :2]], axis=1)))
+    peak = max(abs(y).max() for _, _, y in levels)
+    out, total = [], 0
+    for i, (_, _, y) in enumerate(levels):
+        q = np.round(y / peak * 32767).astype(int).ravel()
+        total += 2 * len(q)
+        rows = [",".join(map(str, q[k: k + 24])) for k in range(0, len(q), 24)]
+        out.append(f"static const int16_t {name}_{i}[] = {{\n" + ",\n".join(rows) + "};")
+    out.append(f"static const ms_level {name}_levels[] = {{" +
+               ", ".join(f"{{{h}, {n.bit_length() - 1}, {name}_{i}}}" for i, (h, n, _) in enumerate(levels)) + "};")
+    out.append(f"static const ms_table {name} = {{{len(frames)}, {len(levels)}, {f32(peak / 32767)}, {name}_levels}};")
+    print(f"{name}: {len(frames)} frames, {len(levels)} levels, {total / 1024:.0f} KB", file=sys.stderr)
+    return "\n".join(out)
+
+
+# --- the chaotic LFO: the same path as muser's drift.rs, entered at the same point ---
+def chaos_start(lfo):
+    def step(q, h):
+        x, y, z = q
+        x1, y1 = x + h * 10 * (y - x), y + h * (x * (28 - z) - y)
+        return x1, y1, z + h * (x1 * y1 - 8 / 3 * z)
+
+    rng = (int(0.5 * 1e15) + 1) * 0x9E3779B97F4A7C15 & M64 | 1
+
+    def dice():
+        nonlocal rng
+        rng ^= rng << 13 & M64
+        rng ^= rng >> 7
+        rng ^= rng << 17 & M64
+        return (rng >> 11) / 2 ** 53
+
+    for _ in range(4 + 2):      # four turns, then where the walk starts and where it goes first
+        dice()
+    a, b = dice(), dice()
+    q = (2 * a - 1, 1.2, 15 + 10 * b)
+    for _ in range(1500):
+        q = step(q, 0.01)
+    x = lfo ^ 0x9E3779B97F4A7C15
+    x = (x ^ x >> 30) * 0xBF58476D1CE4E5B9 & M64
+    x = (x ^ x >> 27) * 0x94D049BB133111EB & M64
+    at = 1000 * ((x ^ x >> 31) >> 11) / 2 ** 53 * 64
+    for _ in range(int(at) + 1):
+        q = step(q, 0.75 / 64)
+    return *q, at % 1
+
+
+# --- C ---
+def f32(x):
+    s = f"{float(x):.9g}"
+    return s + ("f" if "." in s or "e" in s else ".0f")
+
+
+def braces(*items):
+    return "{" + ", ".join(i if isinstance(i, str) else str(int(i)) if isinstance(i, (bool, int)) else f32(i) for i in items) + "}"
+
+
+def seats(u, pan):
+    """each unison voice's place and its two gains, as muser's start() and control() set them"""
+    n, rows = u["voices"], []
+    for i in range(n):
+        x = 0.0 if n == 1 else 2 * i / (n - 1) - 1
+        if n == 1:
+            g = 1.0
+        elif n == 2:
+            g = math.sqrt(0.5)
+        elif abs(x) < 1 / (n - 1) + 1e-9:
+            g = math.sqrt(1 - u["blend"]) / (1 if n % 2 else math.sqrt(2))
+        else:
+            g = math.sqrt(u["blend"] / (n - (1 if n % 2 else 2)))
+        at = max(-1.0, min(1.0, x * u["spread"]))
+        side = [g * 2 * math.sin((1 + s * at) * math.pi / 4) * math.sin((1 + s * pan) * math.pi / 4) for s in (-1, 1)]
+        rows.append((math.copysign(abs(x) ** 1.3, x), *side))
+    return rows
+
+
+def convert(root, sound):
+    file = Path(sound)
+    if re.fullmatch(r"[\w-]+/[\w-]+", sound):
+        file = root / "instruments/synth" / sound / f"{file.name}.yinse.json"
+    elif not sound.endswith(".yinse.json"):
+        die(f"{sound!r}: write it as owner/name, or the path of a .yinse.json")
+    name = file.name.removesuffix(".yinse.json")
+    doc = json.loads(file.read_text())
+    p = take(name, {k: v for k, v in doc.items() if k not in INFO}, range=[0, 127], tables={}, osc=[], sub={}, noise={},
+             filter={}, env={}, lfo=[], mod=[], macros=[], voice={}, level_db=0.0, velocity=0.8, pitch_bend=1.0)
+    for k in ("osc", "lfo", "macros"):
+        if len(p[k]) > MAX[k]:
+            die(f"{k}: {len(p[k])}, the FM-1 engine has {MAX[k]}")
+    c = "y_" + re.sub(r"\W", "_", name)
+    out = [f"/* {sound}, by tools/yinse2c.py: do not edit */", "#pragma once", '#include "msynth.h"']
+
+    oscs, stereo, used = [], False, {}
+    for i, o in enumerate(p["osc"]):
+        at = f"osc[{i}]"
+        o = take(at, o, table="", position=0.0, reverse=False, level=0.0, pan=0.0, octave=0.0, semi=0.0, fine=0.0, unison={},
+                 phase=0.0, random_phase=1.0)
+        only(at, o, reverse=False)
+        u = take(f"{at}.unison", o["unison"], voices=1, detune=0.2, blend=0.75, spread=0.6, jitter=0.0)
+        only(f"{at}.unison", u, jitter=0.0)
+        if not 1 <= u["voices"] <= MAX["unison"]:
+            die(f"{at}.unison.voices: {u['voices']}, the FM-1 engine has {MAX['unison']}")
+        if o["table"] not in p["tables"]:
+            die(f"{at}: no table {o['table']!r}")
+        t = used.setdefault(o["table"], f"{c}_table_{len(used)}")
+        rows = seats(u, o["pan"])
+        stereo |= any(abs(left - right) > 1e-9 for _, left, right in rows)
+        oscs.append(braces(f"&{t}", o["position"], o["level"], 12 * o["octave"] + o["semi"] + o["fine"] / 100, u["detune"],
+                           o["phase"] % 1, o["random_phase"], u["voices"], braces(*(braces(*map(float, r)) for r in rows))))
+    out += [table_c(t, read_table(root, p["tables"][k])) for k, t in used.items()]
+
+    sub = take("sub", p["sub"], wave="sine", level=0.0, octave=-1.0)
+    only("sub", sub, wave="sine")
+    noise = take("noise", p["noise"], level=0.0, color="white")
+    only("noise", noise, color="white")
+    flt = take("filter", p["filter"], model="off", cutoff=20000.0, resonance=0.0, drive_db=0.0, keytrack=0.0)
+    if flt["model"] not in FILTERS:
+        die(f"filter.model {flt['model']!r}: the FM-1 engine has {', '.join(FILTERS)}")
+    envs = take("env", p["env"], amp={}, env2={}, env3={})
+    envs = [take(f"env.{k}", envs[k], attack=0.003, hold=0.0, decay=0.2, sustain=1.0, release=0.08, curve=3.0)
+            for k in ("amp", "env2", "env3")]
+    lfos = []
+    for i, l in enumerate(p["lfo"]):
+        l = take(f"lfo[{i}]", l, shape="sine", rate=2.0, retrigger=True, delay=0.0, rise=0.0, bipolar=True, phase=0.0)
+        if l["shape"] not in SHAPES:
+            die(f"lfo[{i}].shape: the FM-1 engine has {', '.join(SHAPES)}")
+        if l["shape"] == "chaos" and (l["retrigger"] or l["phase"]):
+            die(f"lfo[{i}]: chaos only with retrigger false and phase 0")
+        start = chaos_start(i) if l["shape"] == "chaos" else (0.0,) * 4
+        lfos.append(braces(SHAPES.index(l["shape"]), l["retrigger"], l["bipolar"], *(float(l[k]) for k in ("rate", "delay", "rise", "phase")),
+                           braces(*map(float, start))))
+    macros = [take("macros", m, name="", value=0.0) for m in p["macros"]]
+    names = [m["name"] for m in macros]
+
+    def source(s):
+        if s in names:
+            return f"MS_S_MACRO + {names.index(s)}"
+        if m := re.fullmatch(r"(env|lfo|macro)(\d)", s):
+            first, n = {"env": (2, 2), "lfo": (1, len(lfos)), "macro": (1, 4)}[m[1]]
+            if first <= int(m[2]) < first + n:
+                return f"MS_S_{m[1].upper()} + {int(m[2]) - 1}"
+        if s in ("velocity", "key", "wheel", "bend", "pressure", "random"):
+            return f"MS_S_{s.upper()}"
+        die(f"mod source {s!r}")
+
+    def target(s):
+        if (m := re.fullmatch(r"osc(\d)\.(position|level|pitch|detune)", s)) and 1 <= int(m[1]) <= len(oscs):
+            return f"MS_T_{ {'position': 'POS'}.get(m[2], m[2].upper())} + {int(m[1]) - 1}"
+        t = {"pitch": "ALL", "filter.cutoff": "CUTOFF", "filter.resonance": "RES", "sub.level": "SUB", "noise.level": "NOISE", "level": "AMP"}
+        return f"MS_T_{t[s]}" if s in t else die(f"mod target {s!r}")
+
+    mods = []
+    for i, m in enumerate(p["mod"]):
+        m = take(f"mod[{i}]", m, source="", target="", amount=0.0, curve=0.0, via=None)
+        only(f"mod[{i}]", m, curve=0.0)
+        mods.append(braces(source(m["source"]), source(m["via"]) if m["via"] else "MS_S_ONE", target(m["target"]), float(m["amount"])))
+    voice = take("voice", p["voice"], polyphony=8, mono=False, legato=False, glide=0.0)
+    voices = 1 if voice["mono"] else min(voice["polyphony"], MAX["voices"])
+    if not voice["mono"] and voices < voice["polyphony"]:
+        print(f"{name}: polyphony {voice['polyphony']} -> {voices}", file=sys.stderr)
+
+    out.append(f"static const ms_mod {c}_mod[] = {{{', '.join(mods) or '{0}'}}};")
+    fields = {
+        "name": json.dumps(name.upper().replace("-", " ")),
+        "macro_name": braces(*(json.dumps(n.upper()) for n in names or [""])),
+        "macro": braces(*(float(m["value"]) for m in macros or [{"value": 0}])),
+        "n_osc": len(oscs), "n_env": 3, "n_lfo": len(lfos), "n_mod": len(mods), "n_macro": len(macros),
+        "voices": voices, "mono": voice["mono"], "legato": voice["legato"], "stereo": stereo,
+        "low": p["range"][0], "high": p["range"][1], "filter": FILTERS.index(flt["model"]),
+        "osc": braces(*oscs),
+        "sub_level": float(sub["level"]), "sub_semis": 12.0 * sub["octave"], "noise_level": float(noise["level"]),
+        "cutoff": float(flt["cutoff"]), "resonance": float(flt["resonance"]), "drive": 10 ** (flt["drive_db"] / 20),
+        "keytrack": float(flt["keytrack"]),
+        "env": braces(*(braces(*map(float, e.values())) for e in envs)),
+        "lfo": braces(*lfos or ["{0}"]), "mod": f"{c}_mod",
+        "glide": float(voice["glide"]), "gain": 10 ** (p["level_db"] / 20) * 0.35,
+        "velocity": float(p["velocity"]), "pitch_bend": float(p["pitch_bend"]),
+    }
+    body = ",\n".join(f"    .{k} = {v if isinstance(v, str) else int(v) if isinstance(v, (bool, int)) else f32(v)}" for k, v in fields.items())
+    out.append(f"static const ms_patch PATCH = {{\n{body}\n}};")
+    return "\n".join(out) + "\n"
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 3:
+        sys.exit(__doc__)
+    print(convert(Path(sys.argv[1]), sys.argv[2]), end="")

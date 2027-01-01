@@ -1,0 +1,81 @@
+/* muser's wavetable synth (muser-engine/src/yinse_synth.rs), cut down for the FM-1: C99, single precision, no heap.
+ * Patches come from tools/yinse2c.py, which refuses whatever this engine cannot play. */
+#pragma once
+#include <stdint.h>
+
+#define MS_RATE 44100.0f
+#define MS_VOICES 6
+#define MS_OSC 2
+#define MS_UNISON 4
+#define MS_ENV 3
+#define MS_LFO 2
+#define MS_MACRO 4
+#define MS_CHUNK 8               /* output samples per control step (16 oversampled, as in muser) */
+
+enum { MS_F_OFF, MS_F_LP12, MS_F_LP24, MS_F_HP12, MS_F_HP24, MS_F_BP12, MS_F_NOTCH };
+enum { MS_L_SINE, MS_L_TRIANGLE, MS_L_SAW_UP, MS_L_SAW_DOWN, MS_L_SQUARE, MS_L_CHAOS };
+enum { MS_S_ONE, MS_S_ENV, MS_S_LFO = MS_S_ENV + MS_ENV, MS_S_MACRO = MS_S_LFO + MS_LFO,
+       MS_S_VELOCITY = MS_S_MACRO + MS_MACRO, MS_S_KEY, MS_S_WHEEL, MS_S_BEND, MS_S_PRESSURE, MS_S_RANDOM, MS_S_END };
+enum { MS_T_POS, MS_T_LEVEL = MS_T_POS + MS_OSC, MS_T_PITCH = MS_T_LEVEL + MS_OSC, MS_T_DETUNE = MS_T_PITCH + MS_OSC,
+       MS_T_ALL = MS_T_DETUNE + MS_OSC, MS_T_CUTOFF, MS_T_RES, MS_T_SUB, MS_T_NOISE, MS_T_AMP, MS_T_END };
+
+typedef struct {                 /* one rung of the mip-map: frames of 1 << bits samples, with 1 before and 2 after */
+    uint16_t harmonics;
+    uint8_t bits;
+    const int16_t *data;
+} ms_level;
+typedef struct { uint8_t frames, levels; float scale; const ms_level *level; } ms_table;
+typedef struct { float offset, left, right; } ms_seat;
+typedef struct {
+    const ms_table *table;
+    float position, level, semis, detune, phase, random_phase;
+    uint8_t unison;
+    ms_seat seat[MS_UNISON];
+} ms_osc;
+typedef struct { float attack, hold, decay, sustain, release, curve; } ms_env;
+typedef struct {
+    uint8_t shape, retrigger, bipolar;
+    float rate, delay, rise, phase;
+    float chaos[4];              /* where the chaotic path starts: x, y, z, and how far to the next point */
+} ms_lfo;
+typedef struct { uint8_t source, via, target; float amount; } ms_mod;
+typedef struct {
+    const char *name;
+    const char *macro_name[MS_MACRO];
+    float macro[MS_MACRO];
+    uint8_t n_osc, n_env, n_lfo, n_mod, n_macro, voices, mono, legato, stereo, low, high, filter;
+    ms_osc osc[MS_OSC];
+    float sub_level, sub_semis, noise_level;
+    float cutoff, resonance, drive, keytrack;
+    ms_env env[MS_ENV];
+    ms_lfo lfo[MS_LFO];
+    const ms_mod *mod;
+    float glide, gain, velocity, pitch_bend;
+} ms_patch;
+
+typedef struct { uint8_t stage, before; float level, t, from, before_t; } ms_env_state;
+typedef struct {
+    uint8_t key, held, used;
+    uint32_t order;
+    float pitch, target, velocity, random, pressure, age, since_off, amp;
+    ms_env_state env[MS_ENV];
+    float lfo[MS_LFO];
+    uint32_t phase[MS_OSC][MS_UNISON], sub_phase;
+    float svf[2][4];
+} ms_voice;
+typedef struct {
+    const ms_patch *p;
+    ms_voice v[MS_VOICES];
+    uint32_t order, rng;
+    float macro[MS_MACRO], macro_now[MS_MACRO];     /* set macro[]; the sound follows within some milliseconds */
+    float wheel, wheel_now, pressure, pressure_now;
+    float bend;                                      /* semitones */
+    float free_lfo[MS_LFO];
+    float chaos[MS_LFO][3], chaos_a[MS_LFO], chaos_b[MS_LFO], chaos_at[MS_LFO];
+    float hist[2][62 + 2 * MS_CHUNK];
+} msynth;
+
+void ms_init(msynth *s, const ms_patch *p);
+void ms_note_on(msynth *s, uint8_t key, float velocity);
+void ms_note_off(msynth *s, uint8_t key);
+void ms_render(msynth *s, float *lr, uint32_t frames);   /* interleaved stereo, around -1..1, not limited */
