@@ -21,7 +21,9 @@ by the digest in fm1-base's `tools/toolchain.lock`.
 ## What the engine plays
 
 2 wavetable oscillators (unison up to 4), sine sub, white noise, the clean filters (`lp12` `lp24` `hp12` `hp24` `bp12`
-`notch`) with drive, 3 envelopes, 2 LFOs (`chaos` too), the modulation matrix, 4 macros, glide and legato, up to 6 voices.
+`notch`) with drive, 3 envelopes, 2 LFOs (`chaos` too), the modulation matrix, 4 macros, glide and legato, up to 6 voices. The voices are shared out over the chip's two cores; if the
+second one fails, the first does it all until power-off. `cloudbeer/pluck` (4 waves and a stereo filter a voice) takes
+12 % with no note, 27 % with 2, 43 % with 4 and 58 % with 6 (`uv run tests/load.py 6`).
 Not yet: warp, FM / ring / sync, partials, samples, body, the other filters, layers, arpeggiator, effects.
 
 ## On the FM-1

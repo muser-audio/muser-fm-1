@@ -4,7 +4,8 @@
 # dependencies = ["numpy"]
 # ///
 """Play the same notes on muser and on the C engine and compare them. Both play the sound without its random start
-phases: two different dice never give the same wave. (White noise stays random: a sound with some is allowed 2 dB.)
+phases: two different dice never give the same wave. A sound with white noise is compared twice: without it (1 dB), and
+with it, where the dice alone make up to 5 dB in a band (so that one only catches noise that is missing or far too loud).
 
     uv run tests/compare.py YINSE_ROOT cloudbeer/restless-bass [OUT_DIR]
 """
@@ -23,12 +24,16 @@ SR = 44100
 NOTES = [(36, 0, 1, 0.8), (36, 1.5, 0.5, 1.0), (43, 2, 0.5, 0.8), (48, 3, 0.5, 0.4), (60, 4, 1, 0.8), (28, 5.5, 1.5, 0.9)]
 
 
-def main(root, sound, out):
+def main(root, sound, out, hush=False):
     out = Path(out)
     name = sound.split("/")[1]
     doc = json.loads((Path(root) / "instruments/synth" / sound / f"{name}.yinse.json").read_text())
     for o in doc.get("osc", []):
         o["random_phase"] = 0.0
+    noisy = bool(doc.get("noise")) and not hush
+    if hush:
+        doc.pop("noise")
+        doc["mod"] = [m for m in doc.get("mod", []) if not m["target"].startswith("noise")]
     same = (out / f"{name}.yinse.json").resolve()
     same.write_text(json.dumps(doc))
     (out / "patch.h").write_text(subprocess.run(["uv", "run", "-q", HERE / "tools/yinse2c.py", root, same], check=True, capture_output=True, text=True).stdout)
@@ -71,7 +76,10 @@ def main(root, sound, out):
         worst = max(worst, max(map(abs, bands)))
         print(f"key {k}: residual {10 * np.log10(((x - y) ** 2).sum() / (x ** 2).sum()):6.1f} dB, bands", " ".join(f"{d:+.2f}" for d in bands))
     print(f"worst band {worst:.2f} dB")
-    return worst < (2.0 if doc.get("noise") else 1.0)
+    if noisy:
+        print("without the noise:")
+        return main(root, sound, out, True) and worst < 5.0
+    return worst < 1.0
 
 
 if __name__ == "__main__":

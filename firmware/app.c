@@ -56,6 +56,18 @@ static void midi_in(void)
     }
 }
 
+static void second(uint32_t n) { ms_voices(&synth, 1, n); }      /* the second core's voices */
+static void render(float *lr, uint32_t n)
+{
+    int on2;
+    ms_begin(&synth);
+    on2 = synth.part_of[1] && plat_cpu2_on() && plat_cpu2_run(second, n);
+    ms_voices(&synth, 0, n);
+    if (!on2 || plat_cpu2_wait() != 0)
+        second(n);                           /* one core, or the other one gave up: all of it here */
+    ms_end(&synth, lr, n);
+}
+
 void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 {
     static float buf[2 * APP_BLOCK], gain;
@@ -68,7 +80,7 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     for (; ring_out != ring_in; ring_out++)
         note(ring[ring_out % 32u] >> 8, ring[ring_out % 32u] & 0x7Fu);
     midi_in();
-    ms_render(&synth, buf, n);
+    render(buf, n);
     for (i = 0; i < 2u * n; i++) {
         float x = buf[i], a = x < 0.0f ? -x : x;
         if (!(i & 1u))
@@ -96,6 +108,7 @@ void app_init(void)
 {
     int32_t off = (PATCH.low + PATCH.high) / 2 - 66;     /* the keys start in the middle of the sound's range */
     ms_init(&synth, &PATCH);
+    plat_cpu2_set(1);                        /* render() asks whether it runs */
     ui.octave = (int8_t)clamp((off + (off < 0 ? -6 : 6)) / 12, -3, 2);
 }
 

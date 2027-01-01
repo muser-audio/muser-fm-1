@@ -10,6 +10,7 @@
 #define MS_ENV 3
 #define MS_LFO 2
 #define MS_MACRO 4
+#define MS_BLOCK 256             /* output samples rendered at once, at most */
 #define MS_CHUNK 8               /* output samples per control step (16 oversampled, as in muser) */
 
 enum { MS_F_OFF, MS_F_LP12, MS_F_LP24, MS_F_HP12, MS_F_HP24, MS_F_BP12, MS_F_NOTCH };
@@ -64,19 +65,29 @@ typedef struct {
     uint32_t phase[MS_OSC][MS_UNISON], sub_phase;
     float svf[2][4];
 } ms_voice;
+typedef struct {                 /* what moves with time for all voices alike; each core walks its own copy through a block */
+    uint32_t rng;
+    float macro[MS_MACRO], wheel, pressure;
+    float free_lfo[MS_LFO], chaos[MS_LFO][3], chaos_a[MS_LFO], chaos_b[MS_LFO], chaos_at[MS_LFO];
+} ms_now;
 typedef struct {
     const ms_patch *p;
     ms_voice v[MS_VOICES];
-    uint32_t order, rng;
-    float macro[MS_MACRO], macro_now[MS_MACRO];     /* set macro[]; the sound follows within some milliseconds */
-    float wheel, wheel_now, pressure, pressure_now;
+    uint32_t order;
+    float macro[MS_MACRO], wheel, pressure;          /* set these; the sound follows within some milliseconds */
     float bend;                                      /* semitones */
-    float free_lfo[MS_LFO];
-    float chaos[MS_LFO][3], chaos_a[MS_LFO], chaos_b[MS_LFO], chaos_at[MS_LFO];
-    float hist[2][62 + 2 * MS_CHUNK];
+    ms_now now;
+    uint32_t part_of[2];                             /* the voices each part renders, a bit for each */
+    float over[2][2][2 * MS_BLOCK];                  /* part, channel: twice the output rate */
+    float hist[2][62 + 2 * MS_BLOCK];
 } msynth;
 
 void ms_init(msynth *s, const ms_patch *p);
 void ms_note_on(msynth *s, uint8_t key, float velocity);
 void ms_note_off(msynth *s, uint8_t key);
 void ms_render(msynth *s, float *lr, uint32_t frames);   /* interleaved stereo, around -1..1, not limited */
+
+/* or a block (up to MS_BLOCK) on two cores: ms_begin; ms_voices for part 0 and part 1 at the same time; then ms_end */
+void ms_begin(msynth *s);
+void ms_voices(msynth *s, uint32_t part, uint32_t frames);
+void ms_end(msynth *s, float *lr, uint32_t frames);
