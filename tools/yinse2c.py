@@ -7,10 +7,11 @@
 
     uv run tools/yinse2c.py YINSE_ROOT cloudbeer/restless-bass > firmware/patch.h      (or the path of a .yinse.json)
 
-Anything the engine does not play is an error, never left out quietly.
+VOICES=3 in the environment allows fewer voices than the sound asks for. Anything the engine does not play is an error, never left out quietly.
 """
 import json
 import math
+import os
 import re
 import sys
 import wave
@@ -236,7 +237,7 @@ def convert(root, sound):
         only(f"mod[{i}]", m, curve=0.0)
         mods.append(braces(source(m["source"]), source(m["via"]) if m["via"] else "MS_S_ONE", target(m["target"]), float(m["amount"])))
     voice = take("voice", p["voice"], polyphony=8, mono=False, legato=False, glide=0.0)
-    voices = 1 if voice["mono"] else min(voice["polyphony"], MAX["voices"])
+    voices = 1 if voice["mono"] else max(1, min(voice["polyphony"], MAX["voices"], int(os.environ.get("VOICES", MAX["voices"]))))
     if not voice["mono"] and voices < voice["polyphony"]:
         print(f"{name}: polyphony {voice['polyphony']} -> {voices}", file=sys.stderr)
 

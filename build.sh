@@ -1,6 +1,7 @@
 #!/bin/sh
 # ./build.sh [OWNER/NAME]          the firmware with that muser sound in it: firmware/build/muser.fwsc
 # ./build.sh [OWNER/NAME] --host   the simulator instead: firmware/build/host/muser_host
+# VOICES=3: at most so many notes at once
 # YINSE_ROOT (../muser-yinse), JIELI_TOOLCHAIN, AC79_SDK, JIELI_DOCKER_IMAGE: see README.md
 set -e
 cd "$(dirname "$0")"

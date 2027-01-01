@@ -7,7 +7,7 @@ static msynth synth;
 /* notes from the keys go to the audio interrupt through a ring: it alone touches the voices */
 static volatile uint16_t ring[32];           /* key << 8 | velocity, 0 = released */
 static volatile uint32_t ring_in, ring_out;
-static volatile uint8_t quiet;
+static volatile uint8_t quiet, asked;        /* asked: a computer wants the load (CC 119) */
 static volatile uint8_t last_note, fresh;    /* fresh: a note the screen has not shown */
 
 static void play(uint32_t key, uint32_t velocity)
@@ -49,6 +49,8 @@ static void midi_in(void)
             synth.pressure = (float)a / 127.0f;
         else if (st == 0xB0u && a == 1u)
             synth.wheel = (float)b / 127.0f;
+        else if (st == 0xB0u && a == 119u)
+            asked = 1;
         else if (st == 0xB0u && (a == 120u || a == 123u))
             silence();
     }
@@ -80,7 +82,6 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     }
 }
 void app_panic(void) { quiet = 1; }
-void app_init(void) { ms_init(&synth, &PATCH); }
 
 /* ---- screen and controls ---- */
 static struct {
@@ -89,7 +90,14 @@ static struct {
     int8_t octave;
     uint8_t redraw;
     uint32_t shown, peak;
-} ui = {.octave = -2};
+} ui;
+
+void app_init(void)
+{
+    int32_t off = (PATCH.low + PATCH.high) / 2 - 66;     /* the keys start in the middle of the sound's range */
+    ms_init(&synth, &PATCH);
+    ui.octave = (int8_t)clamp((off + (off < 0 ? -6 : 6)) / 12, -3, 2);
+}
 
 static char *put(char *d, const char *s)
 {
@@ -199,6 +207,12 @@ void app_frame(void)
     ann_tick(now);
     if (cpu > ui.peak)
         ui.peak = cpu;
+    if (asked) {                             /* answered as CC 119, the load in %, and CC 118, the xruns (to 127) */
+        asked = 0;
+        plat_midi_send(0x0Bu | 0xB0u << 8 | 119u << 16 | (cpu < 127u ? cpu : 127u) << 24, TO_USB);
+        cpu = plat_xruns();
+        plat_midi_send(0x0Bu | 0xB0u << 8 | 118u << 16 | (cpu < 127u ? cpu : 127u) << 24, TO_USB);
+    }
     if (fresh || ui.redraw || now - ui.shown > 500u) {
         fresh = ui.redraw = 0;
         ui.shown = now;

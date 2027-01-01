@@ -27,4 +27,5 @@ Not yet: warp, FM / ring / sync, partials, samples, body, the other filters, lay
 ## On the FM-1
 
 K1..K4 turn the sound's macros, OCT- / OCT+ move the keys, MASTER is the volume. MIDI comes in over USB and the TRS jack:
-notes, pitch bend (2 semitones), modulation wheel, channel pressure.
+notes, pitch bend (2 semitones), modulation wheel, channel pressure. CC 119 asks for the load: the answer is CC 119 (CPU, %)
+and CC 118 (audio blocks that came too late since power-on).
