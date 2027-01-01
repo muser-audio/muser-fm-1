@@ -23,10 +23,11 @@ by the digest in fm1-base's `tools/toolchain.lock`.
 
 ## The page
 
-A page installs the engine and manages the sounds: connect the FM-1 over USB, plug sounds in and out, sync. It needs Chrome or Edge
+**https://fm-1.abig.fun** installs the engine and manages the sounds: connect the FM-1 over USB, plug sounds in and out, sync. It needs Chrome or Edge
 (Web MIDI). Once allowed, it connects by itself. Sets of sounds can be kept by name, in the browser. It reads the bank in the FM-1, builds the new one from the library's pieces (`web/bank.js`) and writes it whole, in 8 seconds.
 
     ./build.sh && uv run tools/site.py            # site/: plain files, any https host can serve them
+    tools/publish.sh                              # site/ to GitHub Pages (the branch gh-pages)
     python3 tools/serve.py                        # http://127.0.0.1:8791, on this computer only; --sim: with the simulator for an FM-1
     ./bank.sh && bun test ./tests/bank.test.js
 

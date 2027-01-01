@@ -41,6 +41,20 @@ PHRASES = {
 }
 
 
+LICENCES = """What is in muser.fwsc and on this page, and where its source is
+
+muser-fm1, the synth, the app and the page: MIT OR Apache-2.0    https://github.com/muser-audio/muser-fm-1
+The sounds, from muser-yinse                                     https://github.com/muser-audio/muser-yinse
+fm1-base, the platform, unchanged: MPL-2.0                       https://github.com/charlesvestal/fm1-base/tree/{rev}
+felucca-bsp, in it (bsp/): MPL-2.0, parts Apache-2.0             https://github.com/hugelton/felucca-bsp
+JieLi AC79 SDK (the boot files of the package): Apache-2.0, Copyright (c) Zhuhai Jieli Technology Co., Ltd.
+                                                                 https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK
+Barlow and Barlow Semi Condensed, the letters: SIL OFL 1.1       https://github.com/jpt/barlow
+
+The full texts follow.
+"""
+
+
 def lines(path):
     return [x for x in (HERE / "firmware" / path).read_text().split("\n") if x and x[0] != "#"]
 
@@ -63,6 +77,10 @@ def main():
         shutil.copy(BASE / "web" / name, SITE / "lib" / name)
     shutil.copy(BASE / "LICENSE", SITE / "lib/LICENSE")
     shutil.copytree(BASE / "web/fonts", SITE / "fonts")
+    rev = run("git", "-C", BASE, "rev-parse", "HEAD", stdout=subprocess.PIPE, text=True).stdout.strip()
+    parts = [LICENCES.format(rev=rev)] + [f"\n\n{'=' * 100}\n{p.name}\n{'=' * 100}\n\n{p.read_text()}" for p in
+             (HERE / "LICENSE-MIT", HERE / "LICENSE-APACHE", BASE / "LICENSE", BASE / "bsp/NOTICE", BASE / "assets/fonts/Barlow-OFL.txt")]
+    (SITE / "licences.txt").write_text("".join(parts))
     shutil.copy(package, SITE / "muser.fwsc")
 
     # every sound in one big bank, by the same tools as ./bank.sh, then its pieces
