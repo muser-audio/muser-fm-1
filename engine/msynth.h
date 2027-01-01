@@ -19,7 +19,7 @@ enum { MS_S_ONE, MS_S_ENV, MS_S_LFO = MS_S_ENV + MS_ENV, MS_S_MACRO = MS_S_LFO +
 enum { MS_T_POS, MS_T_LEVEL = MS_T_POS + MS_OSC, MS_T_PITCH = MS_T_LEVEL + MS_OSC, MS_T_DETUNE = MS_T_PITCH + MS_OSC,
        MS_T_ALL = MS_T_DETUNE + MS_OSC, MS_T_CUTOFF, MS_T_RES, MS_T_SUB, MS_T_NOISE, MS_T_AMP, MS_T_END };
 
-typedef struct {                 /* one rung of the mip-map: frames of 1 << bits samples, with 1 before and 2 after */
+typedef struct {                 /* one rung of the mip-map: frames of 1 << bits samples, with the first one again after them */
     uint16_t harmonics;
     uint8_t bits;
     const int16_t *data;
@@ -60,6 +60,7 @@ typedef struct {
     float pitch, target, velocity, random, pressure, age, since_off, amp;
     ms_env_state env[MS_ENV];
     float lfo[MS_LFO];
+    float inc_at[MS_OSC][MS_UNISON], inc[MS_OSC][MS_UNISON];       /* the step for a pitch, kept while it holds */
     uint32_t phase[MS_OSC][MS_UNISON], sub_phase;
     float svf[2][4];
 } ms_voice;

@@ -20,7 +20,7 @@ from pathlib import Path
 import numpy as np
 
 MAX = dict(osc=2, unison=4, lfo=2, macros=4, voices=6)
-TOP = 511           # harmonics kept in the brightest rung (muser: 1023); 4 samples a period at least
+TOP = 511           # harmonics kept in the brightest rung (muser: 1023); 8 samples a period, 4 in the two brightest rungs
 FILTERS = ["off", "lp12", "lp24", "hp12", "hp24", "bp12", "notch"]
 SHAPES = ["sine", "triangle", "saw_up", "saw_down", "square", "chaos"]
 INFO = {"format", "version", "name", "zh", "description", "kind", "source", "license"}
@@ -77,11 +77,11 @@ def table_c(name, frames):
     spectrum = np.fft.rfft(frames, axis=1)
     levels = []
     for h in ladder(min(TOP, (size - 1) // 2)):
-        n = max(256, 1 << math.ceil(math.log2(4 * h)))
+        n = min(2048, max(512, 1 << math.ceil(math.log2(8 * h))))
         bins = np.zeros((len(frames), n // 2 + 1), complex)
-        bins[:, : h + 1] = spectrum[:, : h + 1]
+        bins[:, : h + 1] = spectrum[:, : h + 1] / np.sinc(np.arange(h + 1) / n) ** 2     # what reading between samples takes away
         y = np.fft.irfft(bins, n, axis=1) * n / size
-        levels.append((h, n, np.concatenate([y[:, -1:], y, y[:, :2]], axis=1)))
+        levels.append((h, n, np.concatenate([y, y[:, :1]], axis=1)))
     peak = max(abs(y).max() for _, _, y in levels)
     out, total = [], 0
     for i, (_, _, y) in enumerate(levels):

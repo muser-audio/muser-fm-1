@@ -140,11 +140,28 @@ static float lfo_value(const msynth *s, int i, float phase)
 }
 
 /* ---- voices ---- */
-static inline float cubic(const int16_t *d, float t)      /* through d[0]..d[3], from d[1] (t = 0) to d[2] */
+#define MIX 134217728.0f         /* oscillators add up as integers: 1.0 = 2^27, so 16.0 fits */
+static inline int32_t between(const int16_t *d, int32_t t)      /* t 0..32767: from d[0] to d[1] */
 {
-    float a = d[0], b = d[1], c = d[2], e = d[3];
-    return b + t * (c - a * (1.0f / 3.0f) - b * 0.5f - e * (1.0f / 6.0f)
-                    + t * (0.5f * (a + c) - b + t * ((e - a) * (1.0f / 6.0f) + 0.5f * (b - c))));
+    return d[0] + (((d[1] - d[0]) * t) >> 15);
+}
+/* One wave, n samples, added to l (and r, if there is one). pos 0..32767: from the frame at a to the next, at b.
+ * Products stay in 32 bits: this chip has trouble with 64-bit ones next to 16-bit loads (felucca-bsp, docs/CPU.md). */
+static inline uint32_t wave(const int16_t *a, const int16_t *b, int32_t pos, uint32_t down, uint32_t ph, uint32_t d,
+                            int32_t left, int32_t right, int32_t *restrict l, int32_t *restrict r, uint32_t n)
+{
+    uint32_t j;
+    for (j = 0; j < n; j++) {
+        uint32_t at = ph >> down;
+        int32_t t = (int32_t)(ph >> (down - 15u) & 32767u), y = between(a + at, t);
+        if (b)
+            y += ((between(b + at, t) - y) * pos) >> 15;
+        l[j] += y * left;
+        if (r)
+            r[j] += y * right;
+        ph += d;
+    }
+    return ph;
 }
 
 static void svf_coef(const ms_patch *p, float cutoff, float res, float *g, float *k)
@@ -156,33 +173,50 @@ static void svf_coef(const ms_patch *p, float cutoff, float res, float *g, float
     *k = 2.0f * (d > 0.02f ? d : 0.02f);
     (void)p;
 }
-static void filter(const ms_patch *p, float *z, float *x, uint32_t n, float g, float k)
+static inline void filter_as(int type, float drive, float *restrict z, float *restrict x, uint32_t n, float g, float k)
 {
-    float k2 = k > 1.0f ? k : 1.0f, d1 = 1.0f / (1.0f + g * (g + k)), d2 = 1.0f / (1.0f + g * (g + k2));
+    float k2 = k > 1.0f ? k : 1.0f, d1 = 1.0f / (1.0f + g * (g + k)), d2 = 1.0f / (1.0f + g * (g + k2)), kg = k + g, kg2 = k2 + g,
+          kb = k > 0.5f ? k : 0.5f, z0 = z[0], z1 = z[1], z2 = z[2], z3 = z[3];
     uint32_t j;
-    int type = p->filter, two = type == MS_F_LP24 || type == MS_F_HP24;
+    int two = type == MS_F_LP24 || type == MS_F_HP24, hot = drive > 1.001f;
     for (j = 0; j < n; j++) {
-        float in = p->drive > 1.001f ? tanh_(x[j] * p->drive) : x[j] * p->drive;
-        float hp = (in - (k + g) * z[0] - z[1]) * d1, bp = g * hp + z[0], lp = g * bp + z[1], y;
-        z[0] = g * hp + bp;
-        z[1] = g * bp + lp;
+        float in = hot ? tanh_(x[j] * drive) : x[j] * drive;
+        float gh = g * ((in - kg * z0 - z1) * d1), bp = gh + z0, gb = g * bp, lp = gb + z1, y;
+        z0 = gh + bp;
+        z1 = gb + lp;
         if (two) {
-            float hp2 = ((type == MS_F_LP24 ? lp : hp) - (k2 + g) * z[2] - z[3]) * d2, bp2 = g * hp2 + z[2],
-                  lp2 = g * bp2 + z[3];
-            z[2] = g * hp2 + bp2;
-            z[3] = g * bp2 + lp2;
-            y = type == MS_F_LP24 ? lp2 : hp2;
+            float gh2 = g * (((type == MS_F_LP24 ? lp : in - k * bp - lp) - kg2 * z2 - z3) * d2), bp2 = gh2 + z2, gb2 = g * bp2,
+                  lp2 = gb2 + z3;
+            y = type == MS_F_LP24 ? lp2 : (in - k * bp - lp) - k2 * bp2 - lp2;
+            z2 = gh2 + bp2;
+            z3 = gb2 + lp2;
         } else {
-            y = type == MS_F_LP12 ? lp : type == MS_F_HP12 ? hp : type == MS_F_BP12 ? bp * (k > 0.5f ? k : 0.5f) : lp + hp;
+            y = type == MS_F_LP12 ? lp : type == MS_F_BP12 ? bp * kb : type == MS_F_HP12 ? in - k * bp - lp : in - k * bp;
         }
         x[j] = y;
+    }
+    z[0] = z0;
+    z[1] = z1;
+    z[2] = z2;
+    z[3] = z3;
+}
+static void filter(const ms_patch *p, float *z, float *x, uint32_t n, float g, float k)      /* a loop for each type */
+{
+    switch (p->filter) {
+    case MS_F_LP12: filter_as(MS_F_LP12, p->drive, z, x, n, g, k); break;
+    case MS_F_LP24: filter_as(MS_F_LP24, p->drive, z, x, n, g, k); break;
+    case MS_F_HP12: filter_as(MS_F_HP12, p->drive, z, x, n, g, k); break;
+    case MS_F_HP24: filter_as(MS_F_HP24, p->drive, z, x, n, g, k); break;
+    case MS_F_BP12: filter_as(MS_F_BP12, p->drive, z, x, n, g, k); break;
+    default: filter_as(MS_F_NOTCH, p->drive, z, x, n, g, k);
     }
 }
 
 static void voice_render(msynth *s, ms_voice *v, float out[2][2 * MS_CHUNK], uint32_t n)
 {
     const ms_patch *p = s->p;
-    float src[MS_S_END], add[MS_T_END] = {0}, x[2][2 * MS_CHUNK] = {{0}}, base, level, amp, step, g, k;
+    float src[MS_S_END], add[MS_T_END] = {0}, x[2][2 * MS_CHUNK], base, level, amp, step, g, k;
+    int32_t w[2][2 * MS_CHUNK] = {{0}};
     int i, c, channels = p->stereo ? 2 : 1;
     uint32_t j, u;
 
@@ -220,15 +254,19 @@ static void voice_render(msynth *s, ms_voice *v, float out[2][2 * MS_CHUNK], uin
         const ms_osc *o = &p->osc[i];
         const ms_table *t = o->table;
         const ms_level *l = t->level;
-        float inc[MS_UNISON], top = 0.0f, pos, det = o->detune + add[MS_T_DETUNE + i];
-        int32_t frame;
+        float top = 0.0f, pos, det = o->detune + add[MS_T_DETUNE + i];
+        const float *inc = v->inc[i];
+        int32_t frame, pos15;
         level = (o->level + add[MS_T_LEVEL + i]) * t->scale;
         if (det < 0.0f)
             det = 0.0f;
         for (u = 0; u < o->unison; u++) {
-            inc[u] = 440.0f / RATE2 * exp2_((base + o->semis + add[MS_T_PITCH + i] + o->seat[u].offset * det - 69.0f) / 12.0f);
-            if (inc[u] > 0.45f)
-                inc[u] = 0.45f;
+            float at = base + o->semis + add[MS_T_PITCH + i] + o->seat[u].offset * det;
+            if (at != v->inc_at[i][u]) {         /* most notes stand still */
+                float y = 440.0f / RATE2 * exp2_((at - 69.0f) / 12.0f);
+                v->inc_at[i][u] = at;
+                v->inc[i][u] = y > 0.45f ? 0.45f : y;
+            }
             if (inc[u] > top)
                 top = inc[u];
         }
@@ -236,35 +274,35 @@ static void voice_render(msynth *s, ms_voice *v, float out[2][2 * MS_CHUNK], uin
             l++;
         pos = clampf(o->position + add[MS_T_POS + i], 0.0f, 1.0f) * (float)(t->frames - 1);
         frame = (int32_t)pos;
-        pos -= (float)frame;
+        pos15 = (int32_t)((pos - (float)frame) * 32767.0f);
         for (u = 0; u < o->unison; u++) {
-            const int16_t *a = l->data + frame * ((1 << l->bits) + 3), *b = a + (1 << l->bits) + 3;
-            uint32_t ph = v->phase[i][u], d = turns(inc[u]), down = 32u - l->bits, mask = (1u << down) - 1u;
-            float fine = 1.0f / (float)(1u << down), left = o->seat[u].left * level, right = o->seat[u].right * level;
-            if (level <= 0.0f) {
-                v->phase[i][u] = ph + d * n;
-                continue;
-            }
-            for (j = 0; j < n; j++) {
-                uint32_t at = ph >> down;
-                float f = (float)(ph & mask) * fine, y = cubic(a + at, f);
-                if (pos > 0.0f)
-                    y += (cubic(b + at, f) - y) * pos;
-                x[0][j] += y * left;
-                if (channels == 2)
-                    x[1][j] += y * right;
-                ph += d;
-            }
+            const int16_t *a = l->data + frame * ((1 << l->bits) + 1), *b = pos15 ? a + (1 << l->bits) + 1 : 0;
+            uint32_t ph = v->phase[i][u], d = turns(inc[u]), down = 32u - l->bits;
+            int32_t left = (int32_t)(o->seat[u].left * level * MIX + 0.5f), right = (int32_t)(o->seat[u].right * level * MIX + 0.5f);
+            if (level <= 0.0f)
+                ph += d * n;
+            else if (b && channels == 2)
+                ph = wave(a, b, pos15, down, ph, d, left, right, w[0], w[1], n);
+            else if (b)
+                ph = wave(a, b, pos15, down, ph, d, left, 0, w[0], 0, n);
+            else if (channels == 2)
+                ph = wave(a, 0, 0, down, ph, d, left, right, w[0], w[1], n);
+            else
+                ph = wave(a, 0, 0, down, ph, d, left, 0, w[0], 0, n);
             v->phase[i][u] = ph;
         }
     }
+    for (c = 0; c < channels; c++)
+        for (j = 0; j < n; j++)
+            x[c][j] = (float)w[c][j] * (1.0f / MIX);
     level = p->sub_level + add[MS_T_SUB];
     if (level > 0.0f) {
         uint32_t d = turns(clampf(440.0f / RATE2 * exp2_((base + p->sub_semis - 69.0f) / 12.0f), 0.0f, 0.45f));
         for (j = 0; j < n; j++) {
             float y = sin_((float)(v->sub_phase >> 8) * (1.0f / 16777216.0f)) * level;
             x[0][j] += y;
-            x[1][j] += y;
+            if (channels == 2)
+                x[1][j] += y;
             v->sub_phase += d;
         }
     }
@@ -273,7 +311,8 @@ static void voice_render(msynth *s, ms_voice *v, float out[2][2 * MS_CHUNK], uin
         for (j = 0; j < n; j++) {
             float y = (2.0f * random_(s) - 1.0f) * level;
             x[0][j] += y;
-            x[1][j] += y;
+            if (channels == 2)
+                x[1][j] += y;
         }
     if (p->filter) {
         svf_coef(p, p->cutoff * exp2_(add[MS_T_CUTOFF] + p->keytrack * (v->pitch + s->bend * p->pitch_bend - 60.0f) / 12.0f),
@@ -298,6 +337,8 @@ void ms_init(msynth *s, const ms_patch *p)
         ((volatile uint8_t *)s)[i] = 0;
     s->p = p;
     s->rng = 0x9E3779B9u;
+    for (i = 0; i < MS_VOICES * MS_OSC * MS_UNISON; i++)
+        s->v[i / (MS_OSC * MS_UNISON)].inc_at[i / MS_UNISON % MS_OSC][i % MS_UNISON] = -1e9f;     /* no pitch yet */
     for (i = 0; i < MS_MACRO; i++)
         s->macro[i] = s->macro_now[i] = p->macro[i];
     for (i = 0; i < p->n_lfo; i++) {
