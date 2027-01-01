@@ -19,9 +19,10 @@ from pathlib import Path
 
 import numpy as np
 
-MAX = dict(osc=2, unison=4, lfo=2, macros=4, voices=6)
+MAX = dict(osc=3, unison=7, lfo=2, macros=4, voices=6)
 TOP = 511           # harmonics kept in the brightest rung (muser: 1023); 8 samples a period, 4 in the two brightest rungs
 FILTERS = ["off", "lp12", "lp24", "hp12", "hp24", "bp12", "notch"]
+FX_RAM, CHORUS_LEN, TEMPO = 57344, 2048, 120        # engine/msfx.h; beats are turned into seconds here
 SHAPES = ["sine", "triangle", "saw_up", "saw_down", "square", "chaos"]
 INFO = {"format", "version", "name", "zh", "description", "kind", "source", "license"}
 M64 = (1 << 64) - 1
@@ -156,6 +157,43 @@ def seats(u, pan):
     return rows
 
 
+def effects(chain):
+    """the sound's own effects, then a delay and a reverb at 0 if it has none: the knobs for them always do something"""
+    out, ram = [], 0
+    own = {e.get("type") for e in chain}
+    spare = [{"type": "delay", "time_beats": 0.75, "feedback": 0.35, "mix": 0.0, "tone_hz": 3500, "ping_pong": 1.0},
+             {"type": "reverb", "mix": 0.0, "decay_seconds": 2.6, "size": 0.75, "damping": 0.5}]
+    chain = chain + [e for e in spare if e["type"] not in own]
+    if len(chain) > 4:
+        die(f"effects: {len(chain)} with the delay and the reverb, the FM-1 engine has 4")
+    for i, e in enumerate(chain):
+        at, kind = f"effects[{i}]", e.get("type")
+        f = dict.fromkeys(("time", "feedback", "tone", "ping_pong", "decay", "damping", "size", "rate", "depth", "centre", "spread"), 0.0)
+        voices = 1
+        if kind == "delay":
+            e = take(at, e, type="", time_seconds=0.3, feedback=0.35, mix=0.3, time_beats=0.0, tone_hz=20000.0, ping_pong=0.0)
+            f.update(time=e["time_beats"] * 60 / TEMPO or e["time_seconds"], feedback=e["feedback"], tone=e["tone_hz"], ping_pong=e["ping_pong"])
+            ram += 2 * (int(f["time"] * 44100) + 1)
+        elif kind == "reverb":
+            e = take(at, e, type="", mix=0.25, decay_seconds=1.6, damping=0.5, size=0.5)
+            f.update(decay=e["decay_seconds"], damping=e["damping"], size=e["size"])
+            ram += math.ceil((13468 * (0.4 + 1.2 * e["size"]) + 684) * 44100 / 48000) + 12
+        elif kind == "chorus":
+            e = take(at, e, type="", rate_hz=0.8, depth_ms=3.0, mix=0.4, voices=3, delay_ms=15.0, spread=1.0, feedback=0.0)
+            only(at, e, feedback=0.0)
+            voices = max(1, min(8, round(e["voices"])))
+            f.update(rate=e["rate_hz"], depth=e["depth_ms"] * 44.1, centre=e["delay_ms"] * 44.1, spread=e["spread"] / (1 << (voices - 1).bit_length()))
+            if f["depth"] + f["centre"] > CHORUS_LEN - 70:
+                die(f"{at}: the FM-1 engine's chorus reaches {(CHORUS_LEN - 70) / 44.1:.0f} ms back")
+            ram += 2 * CHORUS_LEN
+        else:
+            die(f"{at}: {kind}, the FM-1 engine has delay, reverb and chorus")
+        out.append(braces(f"MS_X_{kind.upper()}", voices, float(e["mix"]), *map(float, f.values())))
+    if ram > FX_RAM:
+        die(f"effects: {ram * 4 // 1024} KB of delay lines, the FM-1 engine has {FX_RAM * 4 // 1024}")
+    return out
+
+
 def convert(root, sound):
     file = Path(sound)
     if re.fullmatch(r"[\w-]+/[\w-]+", sound):
@@ -165,7 +203,7 @@ def convert(root, sound):
     name = file.name.removesuffix(".yinse.json")
     doc = json.loads(file.read_text())
     p = take(name, {k: v for k, v in doc.items() if k not in INFO}, range=[0, 127], tables={}, osc=[], sub={}, noise={},
-             filter={}, env={}, lfo=[], mod=[], macros=[], voice={}, level_db=0.0, velocity=0.8, pitch_bend=1.0)
+             filter={}, env={}, lfo=[], mod=[], macros=[], voice={}, effects=[], level_db=0.0, velocity=0.8, pitch_bend=1.0)
     for k in ("osc", "lfo", "macros"):
         if len(p[k]) > MAX[k]:
             die(f"{k}: {len(p[k])}, the FM-1 engine has {MAX[k]}")
@@ -242,11 +280,13 @@ def convert(root, sound):
         print(f"{name}: polyphony {voice['polyphony']} -> {voices}", file=sys.stderr)
 
     out.append(f"static const ms_mod {c}_mod[] = {{{', '.join(mods) or '{0}'}}};")
+    fx = effects(p["effects"])
+    out.append(f"static const ms_fx {c}_fx[] = {{{', '.join(fx)}}};")
     fields = {
         "name": json.dumps(name.upper().replace("-", " ")),
         "macro_name": braces(*(json.dumps(n.upper()) for n in names or [""])),
         "macro": braces(*(float(m["value"]) for m in macros or [{"value": 0}])),
-        "n_osc": len(oscs), "n_env": 3, "n_lfo": len(lfos), "n_mod": len(mods), "n_macro": len(macros),
+        "n_osc": len(oscs), "n_env": 3, "n_lfo": len(lfos), "n_mod": len(mods), "n_macro": len(macros), "n_fx": len(fx),
         "voices": voices, "mono": voice["mono"], "legato": voice["legato"], "stereo": stereo,
         "low": p["range"][0], "high": p["range"][1], "filter": FILTERS.index(flt["model"]),
         "osc": braces(*oscs),
@@ -254,7 +294,7 @@ def convert(root, sound):
         "cutoff": float(flt["cutoff"]), "resonance": float(flt["resonance"]), "drive": 10 ** (flt["drive_db"] / 20),
         "keytrack": float(flt["keytrack"]),
         "env": braces(*(braces(*map(float, e.values())) for e in envs)),
-        "lfo": braces(*lfos or ["{0}"]), "mod": f"{c}_mod",
+        "lfo": braces(*lfos or ["{0}"]), "mod": f"{c}_mod", "fx": f"{c}_fx",
         "glide": float(voice["glide"]), "gain": 10 ** (p["level_db"] / 20) * 0.35,
         "velocity": float(p["velocity"]), "pitch_bend": float(p["pitch_bend"]),
     }

@@ -2,11 +2,12 @@
  * Patches come from tools/yinse2c.py, which refuses whatever this engine cannot play. */
 #pragma once
 #include <stdint.h>
+#include "msfx.h"
 
 #define MS_RATE 44100.0f
 #define MS_VOICES 6
-#define MS_OSC 2
-#define MS_UNISON 4
+#define MS_OSC 3
+#define MS_UNISON 7
 #define MS_ENV 3
 #define MS_LFO 2
 #define MS_MACRO 4
@@ -44,13 +45,14 @@ typedef struct {
     const char *name;
     const char *macro_name[MS_MACRO];
     float macro[MS_MACRO];
-    uint8_t n_osc, n_env, n_lfo, n_mod, n_macro, voices, mono, legato, stereo, low, high, filter;
+    uint8_t n_osc, n_env, n_lfo, n_mod, n_macro, n_fx, voices, mono, legato, stereo, low, high, filter;
     ms_osc osc[MS_OSC];
     float sub_level, sub_semis, noise_level;
     float cutoff, resonance, drive, keytrack;
     ms_env env[MS_ENV];
     ms_lfo lfo[MS_LFO];
     const ms_mod *mod;
+    const ms_fx *fx;
     float glide, gain, velocity, pitch_bend;
 } ms_patch;
 

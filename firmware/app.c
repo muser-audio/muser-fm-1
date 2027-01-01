@@ -3,6 +3,8 @@
 #include "patch.h"
 
 static msynth synth;
+static msfx fx PLAT_POOL;
+static uint32_t fx_at[2];                    /* where the delay and the reverb are in the chain (the converter sees to both) */
 
 /* notes from the keys go to the audio interrupt through a ring: it alone touches the voices */
 static volatile uint16_t ring[32];           /* key << 8 | velocity, 0 = released */
@@ -34,6 +36,7 @@ static void silence(void)
         synth.v[i].env[0].stage = 0;
         synth.v[i].held = 0;
     }
+    msfx_clear(&fx);
 }
 static void midi_in(void)
 {
@@ -49,6 +52,8 @@ static void midi_in(void)
             synth.pressure = (float)a / 127.0f;
         else if (st == 0xB0u && a == 1u)
             synth.wheel = (float)b / 127.0f;
+        else if (st == 0xB0u && (a == 94u || a == 91u))
+            fx.mix[fx_at[a == 91u]] = (float)b / 127.0f;
         else if (st == 0xB0u && a == 119u)
             asked = 1;
         else if (st == 0xB0u && (a == 120u || a == 123u))
@@ -81,6 +86,7 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         note(ring[ring_out % 32u] >> 8, ring[ring_out % 32u] & 0x7Fu);
     midi_in();
     render(buf, n);
+    msfx_render(&fx, buf, n);
     for (i = 0; i < 2u * n; i++) {
         float x = buf[i], a = x < 0.0f ? -x : x;
         if (!(i & 1u))
@@ -106,8 +112,13 @@ static struct {
 
 void app_init(void)
 {
+    uint32_t i;
     int32_t off = (PATCH.low + PATCH.high) / 2 - 66;     /* the keys start in the middle of the sound's range */
     ms_init(&synth, &PATCH);
+    msfx_init(&fx, PATCH.fx, PATCH.n_fx);
+    for (i = PATCH.n_fx; i--;)
+        if (PATCH.fx[i].type != MS_X_CHORUS)
+            fx_at[PATCH.fx[i].type == MS_X_REVERB] = i;
     plat_cpu2_set(1);                        /* render() asks whether it runs */
     ui.octave = (int8_t)clamp((off + (off < 0 ? -6 : 6)) / 12, -3, 2);
 }
@@ -168,6 +179,12 @@ static void input(void)
             synth.macro[k] = (float)clamp(at, 0, 100) * 0.01f;
             ui.redraw = 1;
         }
+    for (k = 0; k < 2u; k++)
+        if ((e = plat_enc(k ? EN_PRESET : EN_ALGO))) {
+            int32_t at = (int32_t)(fx.mix[fx_at[k]] * 100.0f + 0.5f) + 2 * e;
+            fx.mix[fx_at[k]] = (float)clamp(at, 0, 100) * 0.01f;
+            ui.redraw = 1;
+        }
     ui.keys = keys;
     ui.btn = btn;
     plat_glow(1);
@@ -199,6 +216,11 @@ static void draw(void)
         cv_text(x, 112, &FONT_XS, t, C_GRAY);
     }
     cv_blit(0, 62);
+    cv_begin(240, 17, C_BLACK);
+    d = put_int(put(t, "DELAY "), (int32_t)(fx.mix[fx_at[0]] * 100.0f + 0.5f));
+    put_int(put(d, "   REVERB "), (int32_t)(fx.mix[fx_at[1]] * 100.0f + 0.5f));
+    cv_text(10, 1, &FONT_XS, t, C_WHITE);
+    cv_blit(0, 192);
     cv_begin(240, 24, C_BLACK);
     d = put_int(put(t, "OCT "), ui.octave);
     d = put_int(put(d, "   CPU "), (int32_t)plat_cpu_pct());
@@ -244,6 +266,10 @@ int app_expect(const char *what, int *got)
         *got = ui.octave;
     else if (!strcmp(what, "macro1"))
         *got = (int)(synth.macro[0] * 100.0f + 0.5f);
+    else if (!strcmp(what, "delay"))
+        *got = (int)(fx.mix[fx_at[0]] * 100.0f + 0.5f);
+    else if (!strcmp(what, "reverb"))
+        *got = (int)(fx.mix[fx_at[1]] * 100.0f + 0.5f);
     else
         return 0;
     return 1;

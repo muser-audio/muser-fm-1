@@ -20,14 +20,16 @@ by the digest in fm1-base's `tools/toolchain.lock`.
 
 ## What the engine plays
 
-2 wavetable oscillators (unison up to 4), sine sub, white noise, the clean filters (`lp12` `lp24` `hp12` `hp24` `bp12`
-`notch`) with drive, 3 envelopes, 2 LFOs (`chaos` too), the modulation matrix, 4 macros, glide and legato, up to 6 voices. The voices are shared out over the chip's two cores; if the
+3 wavetable oscillators (unison up to 7), sine sub, white noise, the clean filters (`lp12` `lp24` `hp12` `hp24` `bp12`
+`notch`) with drive, 3 envelopes, 2 LFOs (`chaos` too), the modulation matrix, 4 macros, glide and legato, delay, reverb and chorus, up to 6 voices. The voices are shared out over the chip's two cores; if the
 second one fails, the first does it all until power-off. `cloudbeer/pluck` (4 waves and a stereo filter a voice) takes
-12 % with no note, 27 % with 2, 43 % with 4 and 58 % with 6 (`uv run tests/load.py 6`).
-Not yet: warp, FM / ring / sync, partials, samples, body, the other filters, layers, arpeggiator, effects.
+12 % with no note, 27 % with 2, 43 % with 4 and 58 % with 6, and 10 %
+more with delay and reverb on (`uv run tests/load.py 6`).
+Not yet: warp, FM / ring / sync, partials, samples, body, the other filters, layers, arpeggiator, the other effects. Beats are
+turned into seconds at 120 BPM.
 
 ## On the FM-1
 
-K1..K4 turn the sound's macros, OCT- / OCT+ move the keys, MASTER is the volume. MIDI comes in over USB and the TRS jack:
-notes, pitch bend (2 semitones), modulation wheel, channel pressure. CC 119 asks for the load: the answer is CC 119 (CPU, %)
+K1..K4 turn the sound's macros, ALGO the delay and PRESET the reverb (every sound has both, at 0 if it does not ask for them), OCT- / OCT+ move the keys, MASTER is the volume. MIDI comes in over USB and the TRS jack:
+notes, pitch bend (2 semitones), modulation wheel, channel pressure, CC 94 (delay) and CC 91 (reverb). CC 119 asks for the load: the answer is CC 119 (CPU, %)
 and CC 118 (audio blocks that came too late since power-on).

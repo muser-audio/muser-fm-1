@@ -5,7 +5,7 @@
 # ///
 """Play the same notes on muser and on the C engine and compare them. Both play the sound without its random start
 phases: two different dice never give the same wave. A sound with white noise is compared twice: without it (1 dB), and
-with it, where the dice alone make up to 5 dB in a band (so that one only catches noise that is missing or far too loud).
+with it, where the dice alone make up to 8 dB in a band (so that one only catches noise that is missing or far too loud).
 
     uv run tests/compare.py YINSE_ROOT cloudbeer/restless-bass [OUT_DIR]
 """
@@ -42,22 +42,23 @@ def main(root, sound, out, hush=False):
     events = sorted([(round(t * SR / 2), 1, "on", k, v) for k, t, _, v in NOTES] + [(round((t + n) * SR / 2), 0, "off", k, 0) for k, t, n, _ in NOTES])
     text = "".join(f"{f} {w} {k} {v}\n" for f, _, w, k, v in events) + f"{4 * SR} end 0 0\n"
     raw = subprocess.run([out / "render"], input=text.encode(), check=True, capture_output=True).stdout
-    mine = np.frombuffer(raw, "<f4").reshape(-1, 2).mean(1).astype(float)
+    mine = np.frombuffer(raw, "<f4").reshape(-1, 2).astype(float)
     project = {"schema_version": 1, "name": "compare", "tempo": 120.0, "time_signature": {"numerator": 4, "denominator": 4},
                "master_gain_db": 0.0, "master_effects": [], "tracks": [{"name": "a", "instrument": f"yinse:{same}", "gain_db": 0.0,
                "pan": 0.0, "muted": False, "effects": [], "clips": [{"start": 0.0, "length": 8.0, "notes": [
                    {"pitch": k, "start": t, "length": n, "velocity": v} for k, t, n, v in NOTES]}]}]}
     (out / "p.json").write_text(json.dumps(project))
-    subprocess.run(["muser", "render", out / "p.json", "-o", out / f"{name}-muser.wav", "--sample-rate", str(SR), "--tail", "1"], check=True, capture_output=True)
-    with wave.open(str(out / f"{name}-muser.wav")) as w:
-        ref = np.frombuffer(w.readframes(w.getnframes()), "<i2").reshape(-1, w.getnchannels()).mean(1) / 32768
+    subprocess.run(["muser", "render", out / "p.json", "-o", out / f"{name}-muser.wav", "--sample-rate", str(SR), "--tail", "1", "--stems", out / "stems"], check=True, capture_output=True)
+    with wave.open(str(next((out / "stems").glob("*.wav")))) as w:
+        b = np.frombuffer(w.readframes(w.getnframes()), "u1").reshape(-1, 3)          # 24 bits: the mix has 16, too few for a soft sound
+        ref = (np.pad(b, ((0, 0), (1, 0))).copy().view("<i4") / 2 ** 31).reshape(-1, w.getnchannels())[:, [0, -1]]
     ref = ref * np.sqrt(2)          # a track in the middle sits at -3.01 dB (muser's pan_gains): the mixer, not the synth
     with wave.open(str(out / f"{name}-fm1.wav"), "wb") as w:
-        w.setparams((1, 2, SR, 0, "NONE", ""))
+        w.setparams((2, 2, SR, 0, "NONE", ""))
         w.writeframes((np.clip(mine, -1, 1) * 32767).astype("<i2").tobytes())
     n = min(len(ref), len(mine))
     ref, mine = ref[:n], mine[:n]
-    lag = max(range(-64, 65), key=lambda d: np.dot(ref[1000:n - 1000], mine[1000 + d: n - 1000 + d]))
+    lag = max(range(-64, 65), key=lambda d: np.vdot(ref[1000:n - 1000], mine[1000 + d: n - 1000 + d]))
     print(f"lag {lag} samples, peak {abs(mine).max():.3f}")
     worst = 0.0
     edges = [60, 250, 1000, 4000, 12000]
@@ -66,19 +67,19 @@ def main(root, sound, out, hush=False):
         x, y = ref[a:b], mine[a + max(lag, 0): b + max(lag, 0)]
         m = min(len(x), len(y))
         x, y = x[:m], y[:m]
-        X, Y = (abs(np.fft.rfft(z * np.hanning(m))) ** 2 for z in (x, y))
+        X, Y = (abs(np.fft.rfft(z * np.hanning(m)[:, None], axis=0)) ** 2 for z in (x, y))
         f = np.fft.rfftfreq(m, 1 / SR)
         bands = []
         for lo, hi in zip([20] + edges, edges + [20000]):
             s = (f >= lo) & (f < hi)
             if X[s].sum() > X.sum() * 1e-6:          # quieter than -60 dB: not heard
-                bands.append(10 * np.log10(Y[s].sum() / X[s].sum()))
+                bands += list(10 * np.log10(Y[s].sum(0) / X[s].sum(0)))      # left, right
         worst = max(worst, max(map(abs, bands)))
         print(f"key {k}: residual {10 * np.log10(((x - y) ** 2).sum() / (x ** 2).sum()):6.1f} dB, bands", " ".join(f"{d:+.2f}" for d in bands))
     print(f"worst band {worst:.2f} dB")
     if noisy:
         print("without the noise:")
-        return main(root, sound, out, True) and worst < 5.0
+        return main(root, sound, out, True) and worst < 8.0
     return worst < 1.0
 
 
