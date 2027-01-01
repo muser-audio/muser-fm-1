@@ -1,4 +1,5 @@
-"""A sound's picture, art/OWNER/NAME.json, as the bytes engine/msart.h calls ms_art.
+"""A sound's picture, art/OWNER/NAME.json, as the bytes engine/msart.h calls ms_art. Else the one art/figures.txt names: an instrument with a face
+(art/figures/NAME.json: colours 10-15 and its frames) in a place (art/places.json: colours 0-9 and all the rest).
 
 {"scene": "water" | "grow" | "spark" | "road" | "bars" | "pulse",
  "colours": 16 of "#rrggbb": 0-4 the sky from the top, 5-7 water or ground from far to near, 8 hills, 9 stems and glints, 10-14 the sound's own, 15 the lightest,
@@ -26,14 +27,26 @@ SCENES = {
 }
 BY = ["macro1", "macro2", "macro3", "macro4", "delay", "reverb", "wheel"]
 PARAMS, KNOBS, SPRITES = 12, 6, 6
+ART = Path(__file__).resolve().parent.parent / "art"
 HEAD = 4 + PARAMS + 32 + 4 * KNOBS + 8 * SPRITES
 
 
-def pack(path):
-    def no(what):
-        raise SystemExit(f"art: {path}: {what}")
+def find(sound):
+    """the picture of a sound, or None"""
+    own = ART / f"{sound}.json"
+    if own.is_file():
+        return json.loads(own.read_text())
+    for line in (ART / "figures.txt").read_text().split("\n"):
+        if line.startswith(f"{sound} "):
+            _, name, where = line.split()
+            figure, place = json.loads((ART / f"figures/{name}.json").read_text()), json.loads((ART / "places.json").read_text())[where]
+            return {**place, "colours": place["colours"] + figure["colours"], "sprites": place["sprites"] + [{"name": name, "frames": figure["frames"]}]}
 
-    doc = json.loads(Path(path).read_text())
+
+def pack(doc, name):
+    def no(what):
+        raise SystemExit(f"art: {name}: {what}")
+
     names = SCENES.get(doc["scene"]) or no(f"scene {doc['scene']!r}")
     extra = (set(doc) - {"scene", "colours", "set", "knobs", "sprites"}) | (set(doc["set"]) - set(names))
     if extra:

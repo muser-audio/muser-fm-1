@@ -1,0 +1,75 @@
+{
+ "stage": {"scene": "spark", "colours": ["#0a0820", "#141238", "#241c58", "#3c2c78", "#5c4094", "#2c2050", "#483474", "#8a5a90", "#9c5c90", "#f0a860"],
+  "set": {"rate": 34, "speed": 70, "gravity": 116, "spread": 200, "drag": 40, "life": 130, "swirl": 110, "from_y": 120, "stars": 90, "glow": 210, "trail": 0, "floor": 0},
+  "knobs": [{"by": "reverb", "set": "stars", "amount": 90}, {"by": "macro1", "set": "glow", "amount": 60}],
+  "sprites": [
+   {"name": "note", "frames": [["...ff.", "...f.f", "...f..", ".fff..", "ffff..", ".ff..."]]},
+   {"name": "notes", "frames": [["..fffff", "..f...f", "..f...f", ".ff..ff", "fff.fff", ".f...f."]]}]},
+ "sunrise": {"scene": "spark", "colours": ["#5868b0", "#8c80c0", "#c498c0", "#f0b0a8", "#ffd0a0", "#c88898", "#e0a098", "#fff0c0", "#ffdca0", "#fff0c0"],
+  "set": {"rate": 34, "speed": 70, "gravity": 116, "spread": 200, "drag": 40, "life": 130, "swirl": 110, "from_y": 120, "stars": 0, "glow": 210, "trail": 0, "floor": 0},
+  "knobs": [{"by": "reverb", "set": "swirl", "amount": 90}, {"by": "macro1", "set": "glow", "amount": 60}],
+  "sprites": [
+   {"name": "note", "frames": [["...ff.", "...f.f", "...f..", ".fff..", "ffff..", ".ff..."]]},
+   {"name": "notes", "frames": [["..fffff", "..f...f", "..f...f", ".ff..ff", "fff.fff", ".f...f."]]}]},
+ "forest": {"scene": "spark", "colours": ["#0c2820", "#163c2c", "#24543a", "#3a7048", "#60905a", "#1c4430", "#2c5c3c", "#a8c870", "#88b058", "#c8dc78"],
+  "set": {"rate": 24, "speed": 14, "gravity": 136, "spread": 200, "drag": 40, "life": 200, "swirl": 200, "from_y": 10, "stars": 0, "glow": 210, "trail": 0, "floor": 0},
+  "knobs": [{"by": "reverb", "set": "rate", "amount": 90}, {"by": "macro1", "set": "glow", "amount": 60}],
+  "sprites": [
+   {"name": "leaf", "frames": [["....8", ".888.", "88988", "8988.", ".8..."], [".8...", ".988.", "88988", ".888.", "....8"]]}]},
+ "sea": {"scene": "spark", "colours": ["#40b0c0", "#2c94b0", "#1c789c", "#145c84", "#0c4068", "#145880", "#1c6c94", "#88e0e0", "#2c94b0", "#70d0d8"],
+  "set": {"rate": 40, "speed": 40, "gravity": 104, "spread": 90, "drag": 40, "life": 190, "swirl": 120, "from_y": 250, "stars": 0, "glow": 150, "trail": 0, "floor": 0},
+  "knobs": [{"by": "reverb", "set": "rate", "amount": 90}, {"by": "macro1", "set": "glow", "amount": 60}],
+  "sprites": [
+   {"name": "bubble", "frames": [[".fff.", "f...f", "f.f.f", "f...f", ".fff."]]},
+   {"name": "bubbles", "frames": [[".f.", "f.f", ".f."]]}]},
+ "snow": {"scene": "spark", "colours": ["#384878", "#50689c", "#7090bc", "#9cb8d8", "#c8dcec", "#6080a8", "#88a8c8", "#f0f8ff", "#b8d0e8", "#e0ecf8"],
+  "set": {"rate": 40, "speed": 10, "gravity": 133, "spread": 200, "drag": 40, "life": 230, "swirl": 170, "from_y": 6, "stars": 0, "glow": 170, "trail": 0, "floor": 0},
+  "knobs": [{"by": "reverb", "set": "rate", "amount": 90}, {"by": "macro1", "set": "glow", "amount": 60}],
+  "sprites": [
+   {"name": "flake", "frames": [["..f..", "f.f.f", ".fff.", "f.f.f", "..f.."]]},
+   {"name": "snow", "frames": [[".f.", "f.f", ".f."]]}]},
+ "club": {"scene": "spark", "colours": ["#1c0828", "#340c44", "#581464", "#8c2080", "#c43c94", "#400c50", "#701870", "#ff90c0", "#d84898", "#ff78a8"],
+  "set": {"rate": 34, "speed": 120, "gravity": 116, "spread": 255, "drag": 40, "life": 80, "swirl": 110, "from_y": 120, "stars": 120, "glow": 210, "trail": 0, "floor": 0},
+  "knobs": [{"by": "reverb", "set": "stars", "amount": 90}, {"by": "macro1", "set": "glow", "amount": 60}],
+  "sprites": [
+   {"name": "star", "frames": [["..f..", "..f..", "ffdff", "..f..", "..f.."], [".....", "..f..", ".fdf.", "..f..", "....."]]}]},
+ "desert": {"scene": "spark", "colours": ["#2c1838", "#54244c", "#8c3850", "#c85c48", "#f09850", "#703048", "#a04c48", "#ffe0a0", "#f0a050", "#ffc878"],
+  "set": {"rate": 34, "speed": 70, "gravity": 116, "spread": 200, "drag": 40, "life": 130, "swirl": 110, "from_y": 120, "stars": 60, "glow": 230, "trail": 0, "floor": 0},
+  "knobs": [{"by": "reverb", "set": "stars", "amount": 90}, {"by": "macro1", "set": "glow", "amount": 60}],
+  "sprites": [
+   {"name": "note", "frames": [["...ff.", "...f.f", "...f..", ".fff..", "ffff..", ".ff..."]]},
+   {"name": "notes", "frames": [["..fffff", "..f...f", "..f...f", ".ff..ff", "fff.fff", ".f...f."]]}]},
+ "meadow": {"scene": "spark", "colours": ["#4898d8", "#68b0e4", "#90c8ec", "#b8e0e8", "#e0f0d0", "#70b0a0", "#90c890", "#fffce0", "#d8f0c0", "#f8fcd8"],
+  "set": {"rate": 34, "speed": 70, "gravity": 110, "spread": 200, "drag": 40, "life": 130, "swirl": 110, "from_y": 120, "stars": 0, "glow": 210, "trail": 0, "floor": 0},
+  "knobs": [{"by": "reverb", "set": "swirl", "amount": 90}, {"by": "macro1", "set": "glow", "amount": 60}],
+  "sprites": [
+   {"name": "heart", "frames": [[".d.d.", "ddddd", "ddddd", ".ddd.", "..d.."]]},
+   {"name": "note", "frames": [["...ff.", "...f.f", "...f..", ".fff..", "ffff..", ".ff..."]]}]},
+ "red": {"scene": "pulse", "colours": ["#b83830", "#b83830", "#b83830", "#b83830", "#b83830", "#d85040", "#f0a058", "#c84438", "#801c24", "#f8c878"],
+  "set": {"speed": 80, "width": 110, "rate": 110, "y": 124, "stars": 0, "shake": 70, "throw": 90},
+  "knobs": [{"by": "reverb", "set": "stars", "amount": 90}, {"by": "macro1", "set": "speed", "amount": 60}],
+  "sprites": [
+   {"name": "note", "frames": [["...ff.", "...f.f", "...f..", ".fff..", "ffff..", ".ff..."]]}]},
+ "night": {"scene": "pulse", "colours": ["#101838", "#101838", "#101838", "#182048", "#182048", "#283878", "#3c58a8", "#20306c", "#0c1028", "#80a8f0"],
+  "set": {"speed": 80, "width": 110, "rate": 110, "y": 124, "stars": 130, "shake": 70, "throw": 90},
+  "knobs": [{"by": "reverb", "set": "stars", "amount": 90}, {"by": "macro1", "set": "speed", "amount": 60}],
+  "sprites": [
+   {"name": "star", "frames": [["..f..", "..f..", "ffdff", "..f..", "..f.."], [".....", "..f..", ".fdf.", "..f..", "....."]]}]},
+ "mint": {"scene": "pulse", "colours": ["#208070", "#208070", "#208070", "#288c78", "#288c78", "#50b898", "#90e0b8", "#38a088", "#106050", "#d0f8d8"],
+  "set": {"speed": 80, "width": 110, "rate": 110, "y": 124, "stars": 0, "shake": 70, "throw": 90},
+  "knobs": [{"by": "reverb", "set": "width", "amount": 90}, {"by": "macro1", "set": "speed", "amount": 60}],
+  "sprites": [
+   {"name": "note", "frames": [["...ff.", "...f.f", "...f..", ".fff..", "ffff..", ".ff..."]]},
+   {"name": "notes", "frames": [["..fffff", "..f...f", "..f...f", ".ff..ff", "fff.fff", ".f...f."]]}]},
+ "lilac": {"scene": "pulse", "colours": ["#6848a0", "#6848a0", "#7050a8", "#7050a8", "#7858b0", "#9878d0", "#c8a8f0", "#8464bc", "#482c80", "#e8d8ff"],
+  "set": {"speed": 60, "width": 110, "rate": 110, "y": 124, "stars": 0, "shake": 70, "throw": 90},
+  "knobs": [{"by": "reverb", "set": "width", "amount": 90}, {"by": "macro1", "set": "speed", "amount": 60}],
+  "sprites": [
+   {"name": "heart", "frames": [[".d.d.", "ddddd", "ddddd", ".ddd.", "..d.."]]}]},
+ "lemon": {"scene": "pulse", "colours": ["#e8a828", "#e8a828", "#e8a828", "#ecb030", "#ecb030", "#f8d058", "#fff0a0", "#f0c040", "#b87818", "#fff8d0"],
+  "set": {"speed": 100, "width": 110, "rate": 110, "y": 124, "stars": 0, "shake": 70, "throw": 90},
+  "knobs": [{"by": "reverb", "set": "width", "amount": 90}, {"by": "macro1", "set": "speed", "amount": 60}],
+  "sprites": [
+   {"name": "note", "frames": [["...ff.", "...f.f", "...f..", ".fff..", "ffff..", ".ff..."]]},
+   {"name": "notes", "frames": [["..fffff", "..f...f", "..f...f", ".ff..ff", "fff.fff", ".f...f."]]}]}
+}
