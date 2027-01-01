@@ -68,6 +68,7 @@ void ms_bank_load(const uint8_t *bank, uint32_t sound, const ms_named *own, uint
             to->table[i].levels = (uint8_t)t->levels;
             to->table[i].scale = t->scale;
             to->table[i].level = to->level[i];
+            to->table[i].modal = t->levels ? 0 : (const void *)(t + 1);
             o->table = &to->table[i];
         }
     }
@@ -79,17 +80,40 @@ void ms_bank_load(const uint8_t *bank, uint32_t sound, const ms_named *own, uint
     }
 }
 
+int modal_ok(const void *data, uint32_t bytes)
+{
+    const modal_head *h = data;
+    const modal_note *note = (const void *)(h + 1);
+    uint32_t i, k;
+    if (bytes < sizeof *h || !h->notes || h->notes > 128u || !h->layers || h->layers > MS_LAYERS || bytes < sizeof *h + h->notes * sizeof *note)
+        return 0;
+    for (i = 0; i < h->layers; i++)
+        if (!h->velocity[i] || (i && h->velocity[i] <= h->velocity[i - 1]))
+            return 0;
+    for (i = 0; i < h->notes; i++) {
+        uint32_t at = 2u * note[i].at + note[i].partials * (uint32_t)sizeof(modal_partial), end = at + note[i].bands * (uint32_t)sizeof(modal_band);
+        if (note[i].partials > MS_PARTIALS || note[i].bands > MS_BANDS || end > bytes)
+            return 0;
+        for (k = 0; k < note[i].bands; k++)
+            if (((const modal_band *)(const void *)((const uint8_t *)data + at))[k].band >= MS_BANDS)
+                return 0;
+    }
+    return 1;
+}
+
 /* the file's own CRC was checked when it was written to the flash: here only whether it is one for this engine */
 uint32_t ms_bank_sounds(const uint8_t *bank, uint32_t bytes, const ms_named *own, uint32_t n_own)
 {
     const bank_head *h = (const void *)bank;
     uint32_t i, k;
-    if (!bank || bytes < sizeof *h || h->magic != BANK_MAGIC || h->layout != BANK_LAYOUT || h->bytes != bytes ||
+    if (!bank || bytes < sizeof *h || (h->magic != BANK_MAGIC && h->magic != BANK_BEFORE) || h->layout != BANK_LAYOUT || h->bytes != bytes ||
         h->n_tables > MS_BANK_TABLES || h->n_sounds > 128u)
         return 0;
-    for (i = 0; i < h->n_tables; i++)
-        if (((const bank_table *)(const void *)(bank + offsets(bank)[h->n_sounds + i]))->levels > MS_LEVELS)
+    for (i = 0; i < h->n_tables; i++) {
+        const bank_table *t = (const void *)(bank + offsets(bank)[h->n_sounds + i]);
+        if (t->levels > MS_LEVELS || (!t->levels && (t->bytes < sizeof *t || !modal_ok(t + 1, t->bytes - (uint32_t)sizeof *t))))
             return 0;
+    }
     for (i = 0; i < h->n_sounds; i++) {
         const bank_sound *s = (const void *)(bank + offsets(bank)[i]);
         const uint8_t *at = (const void *)(s + 1);

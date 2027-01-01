@@ -91,6 +91,8 @@ int main(int n, char **arg)
             exit((fprintf(stderr, "mkbank: %u levels\n", t->levels), 1));
         offset[LEN(PATCHES) + n_tables++] = at;
         put(&head, sizeof head);
+        if (t->modal)
+            put(t->modal, (size_t)t->scale);         /* (its size: tools/yinse2c.py) */
         samples = (uint32_t)sizeof head + t->levels * (uint32_t)sizeof *level;
         for (k = 0; k < t->levels; k++) {
             level[k] = (bank_level){t->level[k].harmonics, t->level[k].bits, samples};

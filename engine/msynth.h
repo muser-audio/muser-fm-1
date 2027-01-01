@@ -3,6 +3,7 @@
 #pragma once
 #include <stdint.h>
 #include "msfx.h"
+#include "msmodal.h"
 
 #define MS_RATE 44100.0f
 #define MS_VOICES 6
@@ -28,7 +29,7 @@ typedef struct {                 /* one rung of the mip-map: frames of 1 << bits
     uint8_t bits;
     const int16_t *data;
 } ms_level;
-typedef struct { uint8_t frames, levels; float scale; const ms_level *level; } ms_table;
+typedef struct { uint8_t frames, levels; float scale; const ms_level *level; const void *modal; } ms_table;        /* modal: partials instead (msmodal.h), in the only oscillator of a sound */
 typedef struct { uint32_t id; const ms_table *table; } ms_named;       /* id: a CRC of what is in it */
 typedef struct { float offset, left, right; } ms_seat;
 typedef struct {                 /* here, in ms_lfo and in ms_patch: pointers last, the rest goes into a bank as it is (msbank.c) */
@@ -79,6 +80,7 @@ typedef struct {
     float svf[2][4];
     float last[MS_OSC], turned[MS_OSC];              /* cross(): the last sample; how far into a turn it was, -1 no new turn */
     float pink[3];
+    ms_modal modal;
 } ms_voice;
 typedef struct {                 /* what moves with time for all voices alike; each core walks its own copy through a block */
     uint32_t rng;
@@ -96,6 +98,7 @@ typedef struct {
     float vibrato, vibrato_rate, wobble, wobble_rate;                /* over the sound's own: semitones, Hz; how far the filter (or, without one, the level) goes down, 0..1, Hz */
     ms_now now;
     uint32_t part_of[2];                             /* the voices each part renders, a bit for each */
+    float band[2][MS_BANDS][4];                      /* part: the filters of the noise for partials */
     float over[2][2][2 * MS_BLOCK];                  /* part, channel: twice the output rate */
     float hist[2][62 + 2 * MS_BLOCK];
 } msynth;

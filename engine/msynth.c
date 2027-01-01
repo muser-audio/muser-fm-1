@@ -283,7 +283,200 @@ static void filter(const ms_patch *p, float *z, float *x, uint32_t n, float g, f
     }
 }
 
-static void voice_render(const msynth *s, ms_now *now, ms_voice *v, float *out[2], uint32_t n)
+/* ---- partials (msmodal.h) ---- */
+static const void *modal_of(const ms_patch *p) { return p->n_osc ? p->osc[0].table->modal : 0; }
+#define MODAL_STEP 64            /* samples from one look at a partial's envelope to the next; a straight line between */
+static const float BAND[MS_BANDS][4] = {
+#include "msbands.inc"
+};
+static float modal_level(uint8_t x) { return x ? exp2_(((float)x - 255.0f) * 0.0830482f) : 0.0f; }
+static float modal_fade(uint8_t x, float longer)     /* over MODAL_STEP samples, down 60 dB in the time it says */
+{
+    return exp2_(-9.96578428f * MODAL_STEP / MS_RATE / (0.02f * exp2_((float)x * (1.0f / 24.0f)) * longer));
+}
+static void modal_tune(ms_modal *m, float pitch)
+{
+    uint32_t i;
+    m->pitch = pitch;
+    for (i = 0; i < m->n; i++) {
+        float hz = 440.0f * exp2_((pitch - 69.0f) / 12.0f + m->partial[i].octaves);
+        m->partial[i].turn = 2.0f * sin_(clampf(hz, 0.0f, 0.45f * MS_RATE) * (0.5f / MS_RATE));
+    }
+}
+static float modal_gain(const ms_partial *q) { return (q->slow + q->fast) * (1.0f + q->beat * q->bx); }
+
+static void modal_start(const msynth *s, ms_voice *v, const void *data, int running)
+{
+    const modal_head *h = data;
+    const modal_note *note = (const void *)(h + 1), *best = note;
+    const modal_partial *from;
+    const modal_band *band;
+    ms_modal *m = &v->modal;
+    float w[MS_LAYERS] = {0}, hard = v->velocity * 127.0f, longer = exp2_(4.0f * s->macro[1] - 2.0f), knock = 4.0f * s->macro[2] * s->macro[2], bright = (s->macro[0] - 0.5f) * 1.6f;
+    uint32_t i, k;
+    for (i = 1; i < h->notes; i++)
+        if (absf((float)note[i].pitch - (float)v->key) < absf((float)best->pitch - (float)v->key))
+            best = &note[i];
+    /* between two layers a mix of both; softer than the softest and louder than the loudest: that one, in proportion */
+    for (i = 0; i < h->layers && (float)h->velocity[i] < hard; i++)
+        ;
+    if (i == 0 || i == h->layers) {
+        i -= i == h->layers;
+        w[i] = hard / (float)h->velocity[i];
+    } else {
+        w[i] = (hard - (float)h->velocity[i - 1]) / (float)(h->velocity[i] - h->velocity[i - 1]);
+        w[i - 1] = 1.0f - w[i];
+    }
+    for (k = 0; k < 2; k++)
+        m->off[k] = running ? m->shown[k] + m->off[k] : 0.0f;
+    from = (const void *)((const uint8_t *)data + 2u * best->at);
+    band = (const void *)(from + best->partials);
+    m->n = best->partials;
+    m->chunk = 0;
+    for (i = 0; i < m->n; i++) {
+        ms_partial *q = &m->partial[i];
+        float tone, start = (float)from[i].start * (1.0f / 256.0f), hz;
+        q->octaves = (float)from[i].cents * (1.0f / 2400.0f);
+        hz = 440.0f * exp2_(((float)v->key - 69.0f) / 12.0f + q->octaves);
+        tone = bright != 0.0f && q->octaves > 0.0f ? exp2_(bright * q->octaves) : 1.0f;
+        q->slow = q->fast = 0.0f;
+        for (k = 0; k < h->layers; k++)
+            if (w[k] > 0.0f) {
+                q->slow += w[k] * modal_level(from[i].slow[k]);
+                q->fast += w[k] * modal_level(from[i].fast[k]);
+            }
+        q->slow *= tone;
+        q->fast *= tone;
+        q->slow_fade = q->slow > 0.0f ? modal_fade(from[i].slow_t60, longer) : 0.0f;
+        q->fast_fade = q->fast > 0.0f ? modal_fade(from[i].fast_t60, longer) : 0.0f;
+        q->beat = (float)from[i].beat / (510.0f - (float)from[i].beat);
+        q->bx = 1.0f;
+        q->by = 0.0f;
+        q->bturn = hz * (float)from[i].beat_cents * 5.77623e-5f * 6.28318531f * MODAL_STEP / MS_RATE;
+        q->left = 1.0f + (float)from[i].pan * (1.0f / 127.0f);
+        q->right = 1.0f - (float)from[i].pan * (1.0f / 127.0f);
+        q->gain = modal_gain(q);
+        q->step = 0.0f;
+        q->y = sin_(start);
+        start += 0.25f - clampf(hz * (0.5f / MS_RATE), 0.0f, 0.225f);
+        q->x = sin_(start - (float)(int32_t)start);
+    }
+    modal_tune(m, v->pitch);
+    m->bands = 0;
+    for (i = 0; i < best->bands; i++) {
+        float *b = m->band[band[i].band], unit = BAND[band[i].band][3] * knock;
+        b[0] = b[1] = 0.0f;
+        for (k = 0; k < h->layers; k++) {
+            b[0] += w[k] * modal_level(band[i].fast[k]) * unit;
+            b[1] += w[k] * modal_level(band[i].tail[k]) * unit;
+        }
+        b[2] = exp2_(-9.96578428f * MS_CHUNK / MS_RATE / (0.02f * exp2_((float)band[i].fast_t60 * (1.0f / 24.0f))));
+        b[3] = exp2_(-9.96578428f * MS_CHUNK / MS_RATE / (0.02f * exp2_((float)band[i].tail_t60 * (1.0f / 24.0f))));
+        m->bands |= 1u << band[i].band;
+    }
+}
+
+/* n output samples; into every other one of x, twice as loud: the half-band filter makes the ones between */
+static int modal_render(ms_modal *m, float pitch, const float noise[MS_BANDS][MS_CHUNK], float *restrict left, float *restrict right, uint32_t n)
+{
+    float l[MS_CHUNK] = {0}, r[MS_CHUNK] = {0}, hiss[MS_CHUNK] = {0}, gain[MS_BANDS + 1];
+    const float *from[MS_BANDS + 1];
+    uint32_t i, j, heard = 0, turn = m->chunk++ % (MODAL_STEP / MS_CHUNK);
+    if (absf(pitch - m->pitch) > 1e-4f)
+        modal_tune(m, pitch);
+    for (i = turn; i < m->n; i += MODAL_STEP / MS_CHUNK) {
+        ms_partial *q = &m->partial[i];
+        q->slow *= q->slow_fade;
+        q->fast *= q->fast_fade;
+        q->bx -= q->bturn * q->by;
+        q->by += q->bturn * q->bx;
+        q->step = (modal_gain(q) - q->gain) * ((float)MS_CHUNK / MODAL_STEP);
+        if (q->slow + q->fast < 3e-6f && q->gain < 6e-6f)            /* -110 dB: no more of it */
+            *q = m->partial[--m->n];
+    }
+    for (i = 0; i + 1u < m->n; i += 2) {             /* two at a time: the chip's sums have to wait for each other less */
+        ms_partial *q = &m->partial[i], *o = q + 1;
+        float x = q->x, y = q->y, e = q->turn, gl = (q->gain += q->step) * q->left, gr = q->gain * q->right;
+        float x2 = o->x, y2 = o->y, e2 = o->turn, gl2 = (o->gain += o->step) * o->left, gr2 = o->gain * o->right;
+        for (j = 0; j < n; j++) {
+            l[j] += y * gl + y2 * gl2;
+            r[j] += y * gr + y2 * gr2;
+            x -= e * y;
+            x2 -= e2 * y2;
+            y += e * x;
+            y2 += e2 * x2;
+        }
+        q->x = x, q->y = y;
+        o->x = x2, o->y = y2;
+    }
+    if (i < m->n) {
+        ms_partial *q = &m->partial[i];
+        float x = q->x, y = q->y, e = q->turn, gl = (q->gain += q->step) * q->left, gr = q->gain * q->right;
+        for (j = 0; j < n; j++) {
+            l[j] += y * gl;
+            r[j] += y * gr;
+            x -= e * y;
+            y += e * x;
+        }
+        q->x = x, q->y = y;
+    }
+    for (i = 0; i < MS_BANDS; i++)
+        if (m->bands >> i & 1u) {
+            float *b = m->band[i], g = b[0] + b[1];
+            b[0] *= b[2];
+            b[1] *= b[3];
+            if (g < 3e-5f * BAND[i][3])              /* -90 dB */
+                m->bands &= ~(1u << i);
+            gain[heard] = g;
+            from[heard++] = noise[i];
+        }
+    if (heard & 1u) {
+        gain[heard] = 0.0f;
+        from[heard++] = from[0];
+    }
+    for (i = 0; i < heard; i += 2) {                 /* the noise is in the middle: one sum for both sides */
+        const float *a = from[i], *b = from[i + 1];
+        float ga = gain[i], gb = gain[i + 1];
+        for (j = 0; j < n; j++)
+            hiss[j] += a[j] * ga + b[j] * gb;
+    }
+    for (j = 0; j < n && heard; j++) {
+        l[j] += hiss[j];
+        r[j] += hiss[j];
+    }
+    m->shown[0] = l[n - 1];
+    m->shown[1] = r[n - 1];
+    for (j = 0; j < n; j++) {
+        left[2 * j] += 2.0f * (l[j] + m->off[0]);
+        right[2 * j] += 2.0f * (r[j] + m->off[1]);
+        m->off[0] *= 0.98f;
+        m->off[1] *= 0.98f;
+    }
+    return m->n || m->bands;
+}
+static void modal_noise(msynth *s, uint32_t part, ms_now *now, uint32_t wanted, float to[MS_BANDS][MS_CHUNK], uint32_t n)       /* one for all voices of a part */
+{
+    float white[MS_CHUNK];
+    uint32_t i, j;
+    for (j = 0; j < n; j++)
+        white[j] = 2.0f * random_(&now->rng) - 1.0f;
+    for (i = 0; i < MS_BANDS; i++) {
+        float *z = s->band[part][i], b0 = BAND[i][0], a1 = BAND[i][1], a2 = BAND[i][2];
+        if (!(wanted >> i & 1u))
+            continue;
+        for (j = 0; j < n; j++) {
+            float x = white[j], y = b0 * x + z[0];
+            z[0] = z[1] - a1 * y;
+            z[1] = -b0 * x - a2 * y;
+            x = b0 * y + z[2];
+            z[2] = z[3] - a1 * x;
+            z[3] = -b0 * y - a2 * x;
+            to[i][j] = x;
+        }
+    }
+}
+
+static void voice_render(const msynth *s, ms_now *now, ms_voice *v, const float noise[MS_BANDS][MS_CHUNK], float *out[2], uint32_t n)
 {
     const ms_patch *p = s->p;
     float src[MS_S_END], add[MS_T_END] = {0}, x[2][2 * MS_CHUNK] = {{0}}, mono[MS_OSC][2 * MS_CHUNK + 1], turned[MS_OSC][2 * MS_CHUNK + 1], base, level, amp, step, g, k;
@@ -295,6 +488,8 @@ static void voice_render(const msynth *s, ms_now *now, ms_voice *v, float *out[2
     src[MS_S_ONE] = 1.0f;
     for (i = 0; i < p->n_env; i++)
         src[MS_S_ENV + i] = env_step(&v->env[i], &p->env[i]);
+    if (modal_of(p) && v->env[0].stage == RELEASE)   /* the fourth macro: the dampers stay up */
+        v->env[0].t -= DT * (1.0f - exp2_(-5.0f * now->macro[3]));
     if (p->glide > 1e-4f && absf(v->pitch - v->target) > 1e-4f)
         v->pitch += (v->target - v->pitch) * (1.0f - exp2_(-1.44269504f * DT / (p->glide * 0.35f)));
     else
@@ -325,7 +520,9 @@ static void voice_render(const msynth *s, ms_now *now, ms_voice *v, float *out[2
     base = v->pitch + s->bend * p->pitch_bend + add[MS_T_ALL];
     if (s->vibrato > 0.0f)
         base += now->vibrato;
-    for (which = 0; which < p->n_osc; which++) {
+    if (modal_of(p) && !modal_render(&v->modal, base, noise, x[0], x[1], n / 2u))
+        v->env[0].stage = IDLE;
+    for (which = 0; which < (modal_of(p) ? 0 : p->n_osc); which++) {
         const ms_osc *o = &p->osc[i = p->order[which]];
         const ms_table *t = o->table;
         const ms_level *l = t->level;
@@ -514,6 +711,8 @@ void ms_note_on(msynth *s, uint8_t key, float velocity)
         gate(&v->env[i], 1);
     for (i = 0; i < p->n_lfo; i++)
         v->lfo[i] = 0.0f;
+    if (modal_of(p))
+        modal_start(s, v, modal_of(p), running);
     if (running)                 /* a voice still sounding keeps its waves going: no click */
         return;
     for (i = 0; i < p->n_osc; i++)
@@ -606,9 +805,16 @@ void ms_voices(msynth *s, uint32_t part, uint32_t frames)
     for (at = 0; at < frames; at += MS_CHUNK) {
         uint32_t n = frames - at < MS_CHUNK ? frames - at : MS_CHUNK;
         float *out[2] = {s->over[part][0] + 2 * at, s->over[part][1] + 2 * at};
+        float noise[MS_BANDS][MS_CHUNK];
+        uint32_t wanted = 0;
+        for (i = 0; i < MS_VOICES && modal_of(s->p); i++)
+            if (s->part_of[part] >> i & 1u && s->v[i].env[0].stage != IDLE)
+                wanted |= s->v[i].modal.bands;
+        if (wanted)
+            modal_noise(s, part, &mine, wanted, noise, n);
         for (i = 0; i < MS_VOICES; i++)
             if (s->part_of[part] >> i & 1u && s->v[i].env[0].stage != IDLE)
-                voice_render(s, &mine, &s->v[i], out, 2 * n);
+                voice_render(s, &mine, &s->v[i], noise, out, 2 * n);
         move(s, &mine, n);
     }
 }

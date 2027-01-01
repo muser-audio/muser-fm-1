@@ -15,6 +15,7 @@ import json
 import math
 import os
 import re
+import struct
 import sys
 import wave
 import zlib
@@ -101,6 +102,75 @@ def table_c(name, frames):
     out.append(f"static const ms_table {name} = {{{len(frames)}, {len(levels)}, {f32(peak / 32767)}, {name}_levels}};")
     print(f"{name}: {len(frames)} frames, {len(levels)} levels, {total / 1024:.0f} KB", file=sys.stderr)
     return "\n".join(out)
+
+
+# --- partials (engine/msmodal.h) ---
+def modal_c(name, doc, most=40):                    # engine/msmodal.h: MS_PARTIALS
+    """muser's measured instrument: the loudest recording of each pitch has the list of partials, the softer ones their levels for it"""
+    layers = sorted({n["velocity"] for n in doc["notes"]})
+    pitches = sorted({n["pitch"] for n in doc["notes"]})
+    if len(layers) > 3 or any(p != round(p) for p in pitches) or any(n.get("articulation") or n.get("noise") for n in doc["notes"]):
+        die(f"{name}: partials with {len(layers)} velocities, articulations or pitches between the keys: the FM-1 engine has 3 velocities and nothing else")
+    note = {(n["pitch"], n["velocity"]): n for n in doc["notes"]}
+    if len(note) != len(layers) * len(pitches):
+        die(f"{name}: not every pitch has every velocity")
+    level = lambda a: 0 if a < 10 ** (-127 / 20) else max(1, min(255, round(255 + 40 * math.log10(a))))
+    fade = lambda t: max(0, min(255, round(24 * math.log2(max(t, 0.02) / 0.02))))
+    heads, body, at = b"", b"", 8 + 8 * len(pitches)
+    for pitch in pitches:
+        f0, rows = 440 * 2 ** ((pitch - 69) / 12), []
+        takes = [note[pitch, v] for v in layers]
+        free = [list(t["partials"]) for t in takes]
+        for q in takes[-1]["partials"]:
+            same = []
+            for k in range(len(layers)):
+                near = [x for x in free[k] if (x.get("n", 0) == q["n"] if q.get("n") else not x.get("n") and abs(x["ratio"] - q["ratio"]) <= max(0.03, min(0.45, 0.02 * q["ratio"])))]
+                hit = q if k == len(layers) - 1 else min(near, key=lambda x: abs(x["ratio"] - q["ratio"]), default=None)
+                if hit:
+                    free[k].remove(hit)
+                same.append(hit)
+            hz = f0 * q["ratio"]
+            if not 16 < hz < 19000:
+                continue
+            ear = (hz * hz / (hz * hz + 150 ** 2)) * 1 / (1 + (hz / 9000) ** 4)           # roughly: lows and the very top are heard less
+            heard = ear * math.sqrt(q["amp"] ** 2 * q["t60"] + q["fast_amp"] ** 2 * max(q["fast_t60"], 0.02))
+            rows.append((heard, q, same))
+        rows = sorted(sorted(rows, key=lambda r: -r[0])[:most], key=lambda r: r[1]["ratio"])
+        bands = []
+        for k in range(10):
+            b = [next((b for b in t["bands"] if abs(b["hz"] / (31.25 * 2 ** k) - 1) < 0.02), None) for t in takes]
+            have = [x for x in b if x]
+            if have:
+                power = lambda x: math.sqrt((x["left"] ** 2 + x["right"] ** 2) / 2)
+                geo = lambda key, of: math.exp(sum(math.log(x[key]) for x in of) / len(of)) if of else 0.02
+                bands.append(bytes([k, *(level(x["amp"] * power(x)) if x else 0 for x in b), *[0] * (3 - len(b)),
+                                    *(level(x.get("tail", 0) * power(x)) if x else 0 for x in b), *[0] * (3 - len(b)),
+                                    fade(geo("t60", have)), fade(geo("tail_t60", [x for x in have if x.get("tail")])), 0]))
+        heads += struct.pack("<BBBBHH", round(pitch), len(rows), len(bands), 0, (at + len(body)) // 2, 0)
+        for _, q, same in rows:
+            pad = [0] * (3 - len(same))
+            body += struct.pack("<h10BbB", round(2400 * math.log2(q["ratio"])), *(level(x["amp"]) if x else 0 for x in same), *pad,
+                                *(level(x["fast_amp"]) if x else 0 for x in same), *pad, fade(q["t60"]), fade(min(q["fast_t60"], q["t60"])),
+                                min(255, round(510 * min(q["beat"], 0.45))), min(255, round(10 * abs(q["beat_cents"]))),
+                                max(-127, min(127, round(127 * (q["left"] - q["right"]) / (q["left"] + q["right"])))), round(256 * q.get("start", 0) / math.tau) % 256)
+        body += b"".join(bands)
+    data = struct.pack("<HH4B", len(pitches), len(layers), *(round(127 * v) for v in layers), *[0] * (4 - len(layers))) + heads + body
+    data += bytes(-len(data) % 4)
+    if len(data) > 131070:
+        die(f"{name}: {len(data)} bytes of partials")
+    words = [str(x) + "u" for x in struct.unpack(f"<{len(data) // 4}I", data)]
+    print(f"{name}: {len(pitches)} pitches, {len(data) / 1024:.0f} KB of partials", file=sys.stderr)
+    return "\n".join([f"static const uint32_t {name}_data[] = {{", ",\n".join(",".join(words[k: k + 16]) for k in range(0, len(words), 16)) + "};",
+                      f"static const ms_table {name} = {{0, 0, {len(data)}.0f, 0, {name}_data}};"])
+
+
+def modal_sound(name, doc):
+    """such an instrument as a sound: one oscillator that is its partials, and the macros modal_start() and voice_render() know"""
+    take(name, {k: v for k, v in doc.items() if k not in INFO}, notes=[], resonance=0.0, gestures={}, release=None, level_db=0.0)
+    return {"zh": doc.get("zh", ""), "osc": [{"table": "partials", "level": 1.0, "random_phase": 0.0}], "tables": {"partials": {"modal": name}},
+            "env": {"amp": {"attack": 0.001, "sustain": 1.0, "release": doc.get("release") or 30.0, "curve": 6.9078}}, "velocity": 0.0,
+            "macros": [{"name": "tone", "value": 0.5}, {"name": "length", "value": 0.5}, {"name": "hammer", "value": 0.5}, {"name": "ring", "value": 0.0}],
+            "voice": {"polyphony": 6}, "level_db": doc.get("level_db", 0.0) + 3.1}        # 6 dB below the recording: room for chords
 
 
 # --- the chaotic LFO: the same path as muser's drift.rs, entered at the same point ---
@@ -214,12 +284,16 @@ def convert(root, sound, tables):
     if not 1 <= most <= MAX["voices"]:
         die(f"{sound}={most}: 1 to {MAX['voices']} voices")
     file = Path(sound)
-    if re.fullmatch(r"[\w-]+/[\w-]+", sound):
-        file = root / "instruments/synth" / sound / f"{file.name}.yinse.json"
+    if re.fullmatch(r"[\w-]+(/[\w-]+){1,2}", sound):
+        folder = root / "instruments/synth" / sound
+        file = (folder if folder.is_dir() else root / "instruments" / sound) / f"{file.name}.yinse.json"
     elif not sound.endswith(".yinse.json"):
-        die(f"{sound!r}: write it as owner/name, or the path of a .yinse.json")
+        die(f"{sound!r}: write it as owner/name (a synth), family/name or family/owner/name, or the path of a .yinse.json")
     name = file.name.removesuffix(".yinse.json")
-    doc = json.loads(file.read_text())
+    doc, measured = json.loads(file.read_text()), None
+    if doc.get("format") == "muser-yinse-modal":
+        measured = doc
+        doc = modal_sound(name, doc)
     aux, send = doc.pop("aux", None) or [], 0.0
     if "layers" in doc:          # one layer: the same as none, but for a send to the aux reverb
         if len(doc["layers"]) > 1:
@@ -267,7 +341,7 @@ def convert(root, sound, tables):
         spec = json.dumps(p["tables"][o["table"]])
         if spec not in tables:
             t = f"table_{len(tables)}"
-            tables[spec] = t, table_c(t, read_table(root, p["tables"][o["table"]]))
+            tables[spec] = t, modal_c(t, measured) if measured else table_c(t, read_table(root, p["tables"][o["table"]]))
         t = tables[spec][0]
         rows = seats(u, o["pan"])
         stereo |= any(abs(left - right) > 1e-9 for _, left, right in rows)
@@ -362,7 +436,7 @@ def convert(root, sound, tables):
         "macro_name": braces(*(json.dumps(n.upper()) for n in names or [""])),
         "macro": braces(*(float(m["value"]) for m in macros or [{"value": 0}])),
         "n_osc": len(oscs), "n_env": 3, "n_lfo": len(lfos), "n_mod": len(mods), "n_macro": len(macros), "n_fx": len(fx),
-        "voices": voices, "mono": voice["mono"], "legato": voice["legato"], "stereo": stereo,
+        "voices": voices, "mono": voice["mono"], "legato": voice["legato"], "stereo": stereo or bool(measured),
         "low": p["range"][0], "high": p["range"][1], "filter": FILTERS.index(flt["model"]),
         "order": braces(*order), "osc": f"{c}_osc",
         "sub_level": float(sub["level"]), "sub_semis": 12.0 * sub["octave"], "noise_level": float(noise["level"]), "pink": noise["color"] == "pink",
@@ -386,7 +460,8 @@ if __name__ == "__main__":
             tables[name] = f"own_{i}", table_c(f"own_{i}", read_table(Path(sys.argv[1]), f"yinse:wavetable/{name}"))
     else:
         parts = [convert(Path(sys.argv[1]), sound, tables) for sound in sys.argv[2:]]
-    print("/* by tools/yinse2c.py: do not edit */", "#pragma once", '#include "msynth.h"', *(code for _, code in tables.values()),
+    print("/* by tools/yinse2c.py: do not edit */", "#pragma once", '#include "msynth.h"', '#pragma GCC diagnostic ignored "-Wmissing-field-initializers"        /* a wavetable has no partials; saying so would change its id */',
+          *(code for _, code in tables.values()),
           "static const ms_named TABLES[] = {" + ", ".join(f"{{{zlib.crc32(code.replace(t, 'T').encode()):#x}u, &{t}}}" for t, code in tables.values()) + "};",
           *(before for before, _ in parts), sep="\n")
     if not parts:

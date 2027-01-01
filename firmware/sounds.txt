@@ -1,6 +1,7 @@
 # the sounds in the bank, in the order PRESET goes through them; =4: that many voices at most, more are too much for the chip. They share the 4 wavetables in the engine, and 2 come along in the bank; these convert too, but their own
 # wavetable does not fit beside those: chaos-lead endless-fall endless-rise fractal-pad prime-organ wobble-bass
 # plucks and keys
+strike/grand-piano
 cloudbeer/pluck
 cloudbeer/arp-pluck
 cloudbeer/synth-harp

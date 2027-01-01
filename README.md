@@ -1,6 +1,6 @@
 # muser-fm1
 
-muser's wavetable synth on the M-VAVE FM-1: sounds from [muser-yinse](https://github.com/muser-audio/muser-yinse), 55 in one bank (`firmware/sounds.txt`). The scripts expect it beside this repository (or `YINSE_ROOT`).
+muser's wavetable synth on the M-VAVE FM-1: sounds from [muser-yinse](https://github.com/muser-audio/muser-yinse), 56 in one bank (`firmware/sounds.txt`). The scripts expect it beside this repository (or `YINSE_ROOT`).
 The firmware is the engine; the sounds are a file beside it in the flash, replaced over USB without touching the firmware.
 
 - `engine/`: the synth in C (single precision, no heap, no libm), after `muser-engine/src/yinse_synth.rs`
@@ -46,8 +46,13 @@ a sound without one has the bars. `tools/show.c` makes a film of one on the comp
 4 wavetable oscillators (unison up to 7; FM, ring, AM and sync between them; the `sync` and `squeeze` warps), sine sub, white
 and pink noise, the clean filters (`lp12` `lp24` `hp12` `hp24` `bp12` `notch`) with drive, 3 envelopes, 6 LFOs (`chaos` and drawn
 ones too), the modulation matrix, 4 macros, glide and legato, delay, reverb, chorus, a send to an aux reverb, up to 6 voices.
-Not yet: several layers, partials, body, join, drift, samples, the other warps and filters, `wander` and `step` LFOs, arpeggiator,
+Not yet: several layers, body, join, drift, samples, the other warps and filters, `wander` and `step` LFOs, arpeggiator,
 the other effects. Beats are turned into seconds at 120 BPM. 61 of muser-yinse's 129 synth sounds convert.
+
+It also plays measured instruments (`muser-yinse-modal`: up to 40 partials a note that fade one by one, and noise in octave bands; `engine/msmodal.h`):
+`strike/grand-piano` is a Yamaha C5 in 30 pitches and 3 velocities, 13 KB and no samples. Its macros are TONE, LENGTH, HAMMER (the noise of it) and
+RING (up: the dampers stay off the strings, as with the pedal). Measured from the Salamander Grand Piano V3 by Alexander Holm (CC BY 3.0).
+With one note the chip is at 25 to 38 %, with six low ones at up to 89 %; fast four-note chords with delay and reverb on can have short gaps.
 
 The voices are shared out over the chip's two cores; if the
 second one fails, the first does it all until power-off. `cloudbeer/pluck` (4 waves and a stereo filter a voice) takes
@@ -85,7 +90,7 @@ and CC 118 (audio blocks that came too late since power-on).
 
 ## Where things are
 
-The app has room for 568 KB, 17 of them free: the engine, and the 4 wavetables most sounds use (`firmware/tables.txt`). The bank has 276 KB of its
-own (flash 0x97000 to 0xDC000): the sounds, half a KB each, and any other wavetable they need, 31 KB a frame. A firmware update
+The app has room for 568 KB, 9 of them free: the engine, and the 4 wavetables most sounds use (`firmware/tables.txt`). The bank has 276 KB of its
+own (flash 0x97000 to 0xDC000): the sounds, half a KB each (the piano 13), and any other wavetable they need, 31 KB a frame. A firmware update
 leaves the bank alone. A bank only opens in an engine with the same structs and the wavetables it counts on; else, or after a
 transfer cut short, the screen says NO SOUNDS until a bank is sent.

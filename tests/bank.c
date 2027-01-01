@@ -77,6 +77,19 @@ int main(int n, char **arg)
         art->sprite[0].at = k;
         pictures++;
     }
+    for (i = 0; i < ((uint32_t *)room)[4]; i++) {        /* partials that point past their end, or more than there is room for */
+        uint8_t *t = bank + room[5 + sizeof PATCHES / sizeof *PATCHES + i];
+        modal_note *note = (modal_note *)(t + sizeof(bank_table) + sizeof(modal_head));
+        if (((bank_table *)t)->levels)
+            continue;
+        note->partials += 128;
+        assert(!ms_bank_sounds(bank, bytes, OWN, N_OWN));
+        note->partials -= 128;
+        note->at += 40000;
+        assert(!ms_bank_sounds(bank, bytes, OWN, N_OWN));
+        note->at -= 40000;
+        assert(ms_bank_sounds(bank, bytes, OWN, N_OWN));
+    }
     assert(!ms_bank_sounds(0, 0, OWN, N_OWN));
     assert(!ms_bank_sounds(bank, bytes - 4, OWN, N_OWN));
     assert(!ms_bank_sounds(bank, bytes, OWN, 0));       /* an engine without the wavetables it counts on */

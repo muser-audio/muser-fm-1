@@ -1,0 +1,38 @@
+{
+ "scene": "water",
+ "colours": ["#05071c", "#0b1238", "#1a2258", "#34387c", "#6a5c9c", "#1c2a60", "#101c48", "#080f2c", "#141a44", "#f6dc9a", "#14121f", "#2c2840", "#e8a64c", "#5b5480", "#8a7fb0", "#fffbe8"],
+ "set": {"horizon": 128, "sun_x": 176, "sun_y": 58, "sun_size": 78, "stars": 120, "swell": 46, "glints": 150, "hills": 70, "fall": 0, "rings": 255, "drift": 26},
+ "knobs": [{"by": "macro1", "set": "glints", "amount": 105}, {"by": "macro4", "set": "swell", "amount": 90}, {"by": "reverb", "set": "stars", "amount": 130}, {"by": "delay", "set": "drift", "amount": 60}],
+ "sprites": [
+  {"name": "grand piano", "frames": [
+   [
+    "........................bb.......",
+    ".......................bbbbb.....",
+    "......................bbccbbbb...",
+    "....................bbbcccccbbb..",
+    "...................bbccccccccbb..",
+    ".................bbbcccc99cccbb..",
+    "................bbcccccc9ccccbb..",
+    "...............bbcccccc99ccccbb..",
+    ".............bbbccccccc99cccbb...",
+    "............bbccccccccc9ccccbb...",
+    "..........bbbccccccccc99ccccbb...",
+    ".........bbccccccccccc99ccccbb...",
+    "........bbcccccccccccc9cccccbb...",
+    "...dddddddddddddddddddddddddddd..",
+    "...aaaaaaaaaaaaaaaaaaaaaaaaaaaa..",
+    ".fafaffaaaaaaaaaaaaaaaaaaaaaaaa..",
+    ".aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa..",
+    ".aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa..",
+    ".....aa......9..aa.........aa....",
+    ".....aa......9..aa.........aa....",
+    ".....aa......9..aa.........aa....",
+    ".....aa......9..aa.........aa....",
+    ".....aa......9..aa.........aa....",
+    ".....aa.....999.aa.........aa....",
+    ".....aa.........aa.........aa....",
+    ".....99.........99.........99....",
+    "................................."]
+  ]}
+ ]
+}

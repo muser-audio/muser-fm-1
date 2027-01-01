@@ -51,6 +51,9 @@ JieLi AC79 SDK (the boot files of the package): Apache-2.0, Copyright (c) Zhuhai
                                                                  https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK
 Barlow and Barlow Semi Condensed, the letters: SIL OFL 1.1       https://github.com/jpt/barlow
 
+Sounds measured from recordings, and whose these are:
+@CREDITS@CC-BY-3.0: https://creativecommons.org/licenses/by/3.0/
+
 The full texts follow.
 """
 
@@ -124,11 +127,17 @@ def main():
         x = x * fade * 0.7 / max(abs(x).max(), 1e-3)
         run("ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", 44100, "-ac", 2, "-i", "-", "-c:a", "libopus", "-b:a", "64k", to, input=x.astype("<f4").tobytes())
 
-    sounds, jobs, films = [], [], []
+    sounds, jobs, films, credits = [], [], [], []
     for i, piece in enumerate(pieces[:n]):
         ident = piece[24:64].split(b"\0")[0].decode()
-        doc = json.loads((ROOT / "instruments/synth" / ident / f"{ident.split('/')[1]}.yinse.json").read_text())
-        meta = json.loads((ROOT / "instruments/synth" / ident / "meta.json").read_text())
+        folder = ROOT / "instruments/synth" / ident
+        folder = folder if folder.is_dir() else ROOT / "instruments" / ident
+        doc = json.loads((folder / f"{folder.name}.yinse.json").read_text())
+        meta = json.loads((folder / "meta.json").read_text())
+        source = meta.get("source", {})
+        if doc.get("format") == "muser-yinse-modal":             # measured from recordings: their licence goes with it
+            doc = {**meta, "kind": "keys"}
+            credits.append(f"{ident}: measured from {source['title']} by {source['author']}, {source['license']}, changed (fewer partials)\n    {source['url']}\n")
         stem = ident.replace("/", ".")
         (SITE / "sounds" / stem).write_bytes(piece)
         kind = doc["kind"] if doc.get("kind") in PHRASES else sys.exit(f"site: {ident}: no clip for kind {doc.get('kind')!r}")
@@ -138,8 +147,10 @@ def main():
             films.append((i, kind, SITE / "pictures" / stem))
         used = [t for t in dict.fromkeys(struct.unpack_from("<4I", piece, 8)) if t]
         sounds.append({"id": ident, "name": piece[64:88].split(b"\0")[0].decode(), "zh": doc.get("zh", ""), "about": doc.get("description", ""),
-                       "kind": kind, "license": meta.get("license") or doc.get("license") or "", "bytes": len(piece), "crc": zlib.crc32(piece),
+                       "kind": kind, "license": source.get("license", ""), "bytes": len(piece), "crc": zlib.crc32(piece),
                        "tables": used, "picture": drawn, "starter": i < len(starter)})
+    text = (SITE / "licences.txt").read_text()
+    (SITE / "licences.txt").write_text(text.replace("@CREDITS@", "".join(credits)))
     with ThreadPoolExecutor(8) as pool:
         list(pool.map(lambda job: clip(*job), jobs))
         list(pool.map(lambda film: show(*film), films))
