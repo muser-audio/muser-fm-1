@@ -24,6 +24,8 @@ from pathlib import Path
 import numpy as np
 
 import art
+import held
+import kit
 
 MAX = dict(osc=4, unison=7, lfo=6, macros=4, voices=6)
 TOP = 511           # harmonics kept in the brightest rung (muser: 1023); 8 samples a period, 4 in the two brightest rungs
@@ -106,37 +108,82 @@ def table_c(name, frames):
 
 
 # --- partials (engine/msmodal.h) ---
+def between(takes, velocity):
+    """what muser plays at a velocity from these recordings of one pitch (modal.rs, voice): the two around it mixed, or the nearest in proportion"""
+    low = [t for t in takes if t["velocity"] < velocity]
+    high = [t for t in takes if t["velocity"] >= velocity]
+    if not low or not high:
+        near = high[0] if high else low[-1]
+        mix = [(near, 1.0, velocity / max(near["velocity"], 0.05))]
+    else:
+        x = (velocity - low[-1]["velocity"]) / (high[0]["velocity"] - low[-1]["velocity"])
+        mix = [m for m in ((low[-1], 1 - x, 1.0), (high[0], x, 1.0)) if m[1] > 0]
+    mix.sort(key=lambda m: -m[1])
+    rows = []                                          # [harmonic number, ratio, {which recording: partial}]
+    for i, (t, _, _) in enumerate(mix):
+        for q in t["partials"]:
+            n = q.get("n", 0)
+            same = [r for r in rows if i not in r[2] and (r[0] == n if n else not r[0] and abs(r[1] - q["ratio"]) <= max(0.03, min(0.45, 0.02 * q["ratio"])))]
+            if same:
+                min(same, key=lambda r: abs(r[1] - q["ratio"]))[2][i] = q
+            else:
+                rows.append([n, q["ratio"], {i: q}])
+
+    def blend(found, loud, times):
+        total = sum(mix[i][1] for i in found)
+        first = found[min(found)]
+        out = {k: sum(mix[i][1] * q.get(k, 0) for i, q in found.items()) / total for k, v in first.items() if isinstance(v, (int, float))}
+        out.update({k: sum(mix[i][1] * mix[i][2] * q.get(k, 0) for i, q in found.items()) for k in loud})
+        for k in times:
+            have = {i: q[k] for i, q in found.items() if q.get(k, 0) > 0}
+            out[k] = math.exp(sum(mix[i][1] * math.log(t) for i, t in have.items()) / sum(mix[i][1] for i in have)) if have else 0.0
+        return out
+
+    partials = [{**blend(found, ("amp", "fast_amp"), ("t60", "fast_t60")), "n": n, "start": found[min(found)].get("start", 0)} for n, _, found in rows]
+    bands = []
+    for k in range(10):
+        found = {i: b for i, (t, _, _) in enumerate(mix) for b in t.get("bands", []) if abs(b["hz"] / (31.25 * 2 ** k) - 1) < 0.02}
+        if found:
+            bands.append(blend(found, ("amp", "tail"), ("t60", "tail_t60")))
+    return {**mix[0][0], "velocity": velocity, "partials": partials, "bands": bands}
+
+
 def modal_c(name, doc, most=40):                    # engine/msmodal.h: MS_PARTIALS
     """muser's measured instrument: the loudest recording of each pitch has the list of partials, the softer ones their levels for it"""
-    layers = sorted({n["velocity"] for n in doc["notes"]})
-    pitches = sorted({n["pitch"] for n in doc["notes"]})
-    if len(layers) > 3 or any(p != round(p) for p in pitches) or any(n.get("articulation") or n.get("noise") for n in doc["notes"]):
-        die(f"{name}: partials with {len(layers)} velocities, articulations or pitches between the keys: the FM-1 engine has 3 velocities and nothing else")
-    note = {(n["pitch"], n["velocity"]): n for n in doc["notes"]}
-    if len(note) != len(layers) * len(pitches):
-        die(f"{name}: not every pitch has every velocity")
+    notes = [n for n in doc["notes"] if not n.get("articulation")]
+    layers = sorted({n["velocity"] for n in notes})
+    pitches = sorted({n["pitch"] for n in notes})
+    if not notes or any(p != round(p) for p in pitches) or any(n.get("noise") for n in notes):
+        die(f"{name}: only articulations, pitches between the keys or the old noise: not in the FM-1 engine")
+    note = {(n["pitch"], n["velocity"]): n for n in notes}
+    if doc.get("fixed_velocity"):                      # the same at both ends: any mix of them is it
+        note = {(p, v): note[p, max(l for l in layers if (p, l) in note)] for p in pitches for v in (1 / 127, 1.0)}
+        layers = [1 / 127, 1.0]
+    elif len(layers) > 3 or len(note) != len(layers) * len(pitches):         # the engine has 3, the same for every pitch
+        if len(layers) > 3:
+            layers = [layers[0], layers[len(layers) // 2], layers[-1]]
+        note = {(p, v): between(sorted((n for n in notes if n["pitch"] == p), key=lambda n: n["velocity"]), v) for p in pitches for v in layers}
     level = lambda a: 0 if a < 10 ** (-127 / 20) else max(1, min(255, round(255 + 40 * math.log10(a))))
-    fade = lambda t: max(0, min(255, round(24 * math.log2(max(t, 0.02) / 0.02))))
+    fade = lambda t: 255 if t >= held.STAYS / 2 else max(0, min(254, round(24 * math.log2(max(t, 0.02) / 0.02))))          # 255: it stays
     heads, body, at = b"", b"", 8 + 8 * len(pitches)
     for pitch in pitches:
         f0, rows = 440 * 2 ** ((pitch - 69) / 12), []
         takes = [note[pitch, v] for v in layers]
-        free = [list(t["partials"]) for t in takes]
-        for q in takes[-1]["partials"]:
-            same = []
-            for k in range(len(layers)):
-                near = [x for x in free[k] if (x.get("n", 0) == q["n"] if q.get("n") else not x.get("n") and abs(x["ratio"] - q["ratio"]) <= max(0.03, min(0.45, 0.02 * q["ratio"])))]
-                hit = q if k == len(layers) - 1 else min(near, key=lambda x: abs(x["ratio"] - q["ratio"]), default=None)
-                if hit:
-                    free[k].remove(hit)
-                same.append(hit)
+        for k in reversed(range(len(layers))):         # the loudest first: its partials, then what only softer ones have
+            for q in takes[k]["partials"]:
+                near = [r for r in rows if not r[k] and (r[3].get("n") == q["n"] if q.get("n") else not r[3].get("n") and abs(r[3]["ratio"] - q["ratio"]) <= max(0.03, min(0.45, 0.02 * q["ratio"])))]
+                if near:
+                    min(near, key=lambda r: abs(r[3]["ratio"] - q["ratio"]))[k] = q
+                elif 16 < f0 * q["ratio"] < 19000:
+                    rows.append([q if i == k else None for i in range(3)] + [q])
+
+        def heard(q):                                  # roughly: lows and the very top are heard less
             hz = f0 * q["ratio"]
-            if not 16 < hz < 19000:
-                continue
-            ear = (hz * hz / (hz * hz + 150 ** 2)) * 1 / (1 + (hz / 9000) ** 4)           # roughly: lows and the very top are heard less
-            heard = ear * math.sqrt(q["amp"] ** 2 * q["t60"] + q["fast_amp"] ** 2 * max(q["fast_t60"], 0.02))
-            rows.append((heard, q, same))
-        rows = sorted(sorted(rows, key=lambda r: -r[0])[:most], key=lambda r: r[1]["ratio"])
+            return (hz * hz / (hz * hz + 150 ** 2) / (1 + (hz / 9000) ** 4)) ** 2 * (q["amp"] ** 2 * min(q["t60"], 30) + q["fast_amp"] ** 2 * max(q["fast_t60"], 0.02))
+
+        whole = [sum(heard(r[k]) for r in rows if r[k]) or 1.0 for k in range(len(layers))]
+        rows.sort(key=lambda r: -max(heard(r[k]) / whole[k] for k in range(len(layers)) if r[k]))
+        rows = sorted(((r[3], r[:len(layers)]) for r in rows[:most]), key=lambda r: r[0]["ratio"])
         bands = []
         for k in range(10):
             b = [next((b for b in t["bands"] if abs(b["hz"] / (31.25 * 2 ** k) - 1) < 0.02), None) for t in takes]
@@ -147,15 +194,16 @@ def modal_c(name, doc, most=40):                    # engine/msmodal.h: MS_PARTI
                 bands.append(bytes([k, *(level(x["amp"] * power(x)) if x else 0 for x in b), *[0] * (3 - len(b)),
                                     *(level(x.get("tail", 0) * power(x)) if x else 0 for x in b), *[0] * (3 - len(b)),
                                     fade(geo("t60", have)), fade(geo("tail_t60", [x for x in have if x.get("tail")])), 0]))
-        heads += struct.pack("<BBBBHH", round(pitch), len(rows), len(bands), 0, (at + len(body)) // 2, 0)
-        for _, q, same in rows:
+        hard = takes[-1]                               # a drum: how far it falls, how fast, and which others it stops
+        heads += struct.pack("<BBBbHBB", round(pitch), len(rows), len(bands), max(-127, min(127, round(4 * hard.get("drop", 0)))), (at + len(body)) // 2, fade(hard.get("drop_t60", 0.02)), hard.get("group", 0))
+        for q, same in rows:
             pad = [0] * (3 - len(same))
             body += struct.pack("<h10BbB", round(2400 * math.log2(q["ratio"])), *(level(x["amp"]) if x else 0 for x in same), *pad,
                                 *(level(x["fast_amp"]) if x else 0 for x in same), *pad, fade(q["t60"]), fade(min(q["fast_t60"], q["t60"])),
                                 min(255, round(510 * min(q["beat"], 0.45))), min(255, round(10 * abs(q["beat_cents"]))),
                                 max(-127, min(127, round(127 * (q["left"] - q["right"]) / (q["left"] + q["right"])))), round(256 * q.get("start", 0) / math.tau) % 256)
         body += b"".join(bands)
-    data = struct.pack("<HH4B", len(pitches), len(layers), *(round(127 * v) for v in layers), *[0] * (4 - len(layers))) + heads + body
+    data = struct.pack("<HH4B", len(pitches), len(layers), *(max(1, round(127 * v)) for v in layers), *[0] * (3 - len(layers)), bool(doc.get("held"))) + heads + body
     data += bytes(-len(data) % 4)
     if len(data) > 131070:
         die(f"{name}: {len(data)} bytes of partials")
@@ -166,8 +214,11 @@ def modal_c(name, doc, most=40):                    # engine/msmodal.h: MS_PARTI
 
 
 def modal_sound(name, doc):
+    if doc["format"] == "muser-yinse-held":
+        return {"zh": doc.get("zh", ""), "osc": [{"table": "partials", "level": 1.0, "random_phase": 0.0}], "tables": {"partials": {"modal": name}},
+                "velocity": 0.0, "level_db": doc.get("level_db", 0.0) + 3.1, **held.sound(doc)}
     """such an instrument as a sound: one oscillator that is its partials, and the macros modal_start() and voice_render() know"""
-    take(name, {k: v for k, v in doc.items() if k not in INFO}, notes=[], resonance=0.0, gestures={}, release=None, level_db=0.0)
+    take(name, {k: v for k, v in doc.items() if k not in INFO}, notes=[], resonance=0.0, gestures={}, release=None, level_db=0.0, fixed_velocity=False)
     return {"zh": doc.get("zh", ""), "osc": [{"table": "partials", "level": 1.0, "random_phase": 0.0}], "tables": {"partials": {"modal": name}},
             "env": {"amp": {"attack": 0.001, "sustain": 1.0, "release": doc.get("release") or 30.0, "curve": 6.9078}}, "velocity": 0.0,
             "macros": [{"name": "tone", "value": 0.5}, {"name": "length", "value": 0.5}, {"name": "hammer", "value": 0.5}, {"name": "ring", "value": 0.0}],
@@ -281,6 +332,7 @@ def effects(chain, aux, send):
 def convert(root, sound, tables):
     """(C code before the patch, the patch itself); tables: wavetable -> (C name, C code), filled in here"""
     sound, _, most = sound.partition("=")
+    sound, _, more = sound.partition("@")
     most = int(most or MAX["voices"])
     if not 1 <= most <= MAX["voices"]:
         die(f"{sound}={most}: 1 to {MAX['voices']} voices")
@@ -292,9 +344,15 @@ def convert(root, sound, tables):
         die(f"{sound!r}: write it as owner/name (a synth), family/name or family/owner/name, or the path of a .yinse.json")
     name = file.name.removesuffix(".yinse.json")
     doc, measured = json.loads(file.read_text()), None
-    if doc.get("format") == "muser-yinse-modal":
-        measured = doc
-        doc = modal_sound(name, doc)
+    if doc.get("format") in ("muser-yinse-modal", "muser-yinse-held"):
+        measured = held.table(doc) if doc["format"] == "muser-yinse-held" else doc
+    elif doc.get("format") in ("muser-yinse-kit", "muser-yinse-drum"):
+        measured = kit.table(file, root)
+        doc = {"format": "muser-yinse-modal", "zh": doc.get("zh", ""), **measured}
+    if measured:
+        doc = modal_sound(name, {**doc, "level_db": doc.get("level_db", 0.0) + float(more or 0)})
+    elif more:
+        die(f"{sound}@{more}: a level of its own is for measured instruments")
     aux, send = doc.pop("aux", None) or [], 0.0
     if len(doc.get("layers", [])) > 1:
         return choir(root, sound, most, name, doc, aux, tables)
@@ -361,6 +419,14 @@ def envelope(at, given):
     return braces(*map(float, take(f"env.{at}", given, attack=0.003, hold=0.0, decay=0.2, sustain=1.0, release=0.08, curve=3.0).values()))
 
 
+def title(name):                                    # bank_sound has 23 letters for it
+    words = name.upper().split("-")
+    while len(" ".join(words)) > 23:
+        k = max(range(len(words)), key=lambda i: len(words[i]))
+        words[k] = words[k][:-1]
+    return " ".join(words)
+
+
 def patch(root, sound, most, name, doc, aux, send, tables, measured, singer=(0, 1)):
     gain = 1.0
     if "layers" in doc:          # one layer: the same as none, but for a send to the aux reverb
@@ -382,7 +448,7 @@ def patch(root, sound, most, name, doc, aux, send, tables, measured, singer=(0, 
     for k in ("osc", "lfo", "macros"):
         if len(p[k]) > MAX[k]:
             die(f"{k}: {len(p[k])}, the FM-1 engine has {MAX[k]}")
-    c = "y_" + re.sub(r"\W", "_", name) + (f"_{singer[0]}" if singer[0] else "")
+    c = "y_" + re.sub(r"\W", "_", sound if "/" in sound and not sound.endswith(".json") else name) + (f"_{singer[0]}" if singer[0] else "")
     out = []
 
     oscs, stereo, wires = [], False, []
@@ -499,12 +565,12 @@ def patch(root, sound, most, name, doc, aux, send, tables, measured, singer=(0, 
     out.append(f"static const ms_fx {c}_fx[] = {{{', '.join(fx)}}};")
     if mouth:
         out.append(f"static const ms_throat {c}_throat = {mouth};")
-    picture = Path(__file__).resolve().parent.parent / "art" / f"{sound}.json"
-    drawn = art.pack(picture) if not singer[0] and "/" in sound and picture.is_file() else b""
+    picture = art.find(sound) if not singer[0] else None
+    drawn = art.pack(picture, sound) if picture else b""
     if drawn:
         out.append(f"static const uint32_t {c}_art[] = {{{', '.join(str(int.from_bytes(drawn[i: i + 4], 'little')) + 'u' for i in range(0, len(drawn), 4))}}};")
     fields = {
-        "name": json.dumps(name.upper().replace("-", " ")), "id": json.dumps(sound if "/" in sound and not sound.endswith(".json") else f"local/{name}"),
+        "name": json.dumps(title(name)), "id": json.dumps(sound if "/" in sound and not sound.endswith(".json") else f"local/{name}"),
         "macro_name": braces(*(json.dumps(n.upper()) for n in names or [""])),
         "macro": braces(*(float(m["value"]) for m in macros or [{"value": 0}])),
         "n_osc": len(oscs), "n_env": 5 if mouth else 3, "n_lfo": len(lfos), "n_mod": len(mods), "n_macro": len(macros), "n_fx": len(fx),
