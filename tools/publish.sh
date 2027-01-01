@@ -4,7 +4,7 @@
 set -e
 cd "$(dirname "$0")/.."
 [ -s site/muser.fwsc ] && [ -s site/library.json ] || { echo "publish: no site/ yet"; exit 1; }
-[ -z "$(git status --porcelain)" ] && git fetch -q origin && git merge-base --is-ancestor HEAD origin/main || { echo "publish: commit and push main first: the page links to its source"; exit 1; }
+[ -z "$(git status --porcelain)" ] && git fetch -q origin main && git merge-base --is-ancestor HEAD origin/main || { echo "publish: commit and push main first: the page links to its source"; exit 1; }
 [ site/muser.fwsc -nt firmware/app.c ] && cmp -s site/muser.fwsc firmware/build/muser.fwsc || { echo "publish: site/ is older than the firmware: ./build.sh && uv run tools/site.py"; exit 1; }
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
