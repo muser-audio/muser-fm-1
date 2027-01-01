@@ -1,4 +1,4 @@
-# muser-fm1
+# muser-fm-1
 
 muser's synth on the M-VAVE FM-1, with a library of sounds that keeps growing: each is an instrument and its picture, plugged in and out from a web page.
 The library has no limit; the FM-1 holds what you pick from it, up to 128 sounds in 276 KB (1 to 2 KB each, more if it brings a wavetable or partials of its own).
@@ -40,7 +40,7 @@ without a picture has a figure made from its name.
 
 Install it from the page above, or `muser-X.Y.Z.fwsc` of a release with any FM-1 installer, then plug sounds in on the page: the engine comes without.
 To leave, install any other firmware from its own page, or the official one from [the Firmware Hub](https://thefirmwarehub.com/#official).
-Another firmware may overwrite the sounds and what SAVE kept. muser-fm1 does not read other firmwares' projects or sounds.
+Another firmware may overwrite the sounds and what SAVE kept. muser-fm-1 does not read other firmwares' projects or sounds.
 
 ## The pictures
 
