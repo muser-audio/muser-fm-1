@@ -7,7 +7,7 @@
 
     uv run tools/yinse2c.py YINSE_ROOT cloudbeer/restless-bass ... > firmware/patch.h      (or the path of a .yinse.json)
 
-VOICES=3 in the environment allows fewer voices than the sound asks for. Anything the engine does not play is an error, never left out quietly.
+owner/name=4 allows that sound 4 voices at most (for one too heavy for 6: tests/load.py); VOICES=3 in the environment does so for all. Anything the engine does not play is an error, never left out quietly.
 """
 import json
 import math
@@ -204,6 +204,10 @@ def effects(chain, aux, send):
 
 def convert(root, sound, tables):
     """(C code before the patch, the patch itself); tables: wavetable -> (C name, C code), filled in here"""
+    sound, _, most = sound.partition("=")
+    most = int(most or MAX["voices"])
+    if not 1 <= most <= MAX["voices"]:
+        die(f"{sound}={most}: 1 to {MAX['voices']} voices")
     file = Path(sound)
     if re.fullmatch(r"[\w-]+/[\w-]+", sound):
         file = root / "instruments/synth" / sound / f"{file.name}.yinse.json"
@@ -233,7 +237,7 @@ def convert(root, sound, tables):
     c = "y_" + re.sub(r"\W", "_", name)
     out = []
 
-    oscs, stereo, waves, wires = [], False, 0, []
+    oscs, stereo, wires = [], False, []
     for i, o in enumerate(p["osc"]):
         at = f"osc[{i}]"
         o = take(at, o, table="", position=0.0, reverse=False, level=0.0, pan=0.0, octave=0.0, semi=0.0, fine=0.0, unison={},
@@ -260,7 +264,6 @@ def convert(root, sound, tables):
             t = f"table_{len(tables)}"
             tables[spec] = t, table_c(t, read_table(root, p["tables"][o["table"]]))
         t = tables[spec][0]
-        waves += u["voices"]
         rows = seats(u, o["pan"])
         stereo |= any(abs(left - right) > 1e-9 for _, left, right in rows)
         oscs.append(([f"&{t}", o["position"], o["level"], 12 * o["octave"] + o["semi"] + o["fine"] / 100, u["detune"],
@@ -276,7 +279,7 @@ def convert(root, sound, tables):
         frm, wired, warp, amount = wires[i]
         other = p["osc"][frm]
         ratio = 2 ** (other.get("octave", 0.0) - o["octave"] + (other.get("semi", 0.0) - o["semi"]) / 12)
-        oscs[i] = braces(*first, bool(wired or warp or i in needed), frm, i in needed, bool(o["sync"]), warp,
+        oscs[i] = braces(*first, bool(wired or warp or i in needed), bool(wired or i in needed), frm, i in needed, bool(o["sync"]), warp,
                          float(o["fm"]), float(o["ring"]), float(o["am"]), amount, ratio, f"{c}_seat_{i}")
         out.append(f"static const ms_seat {c}_seat_{i}[] = {rows};")
     out.append(f"static const ms_osc {c}_osc[] = {{{', '.join(oscs) or '{0}'}}};")
@@ -338,8 +341,7 @@ def convert(root, sound, tables):
         only(f"mod[{i}]", m, curve=0.0)
         mods.append(braces(source(m["source"]), source(m["via"]) if m["via"] else "MS_S_ONE", target(m["target"]), float(m["amount"])))
     voice = take("voice", p["voice"], polyphony=8, mono=False, legato=False, glide=0.0)
-    # shortcut: more than 12 waves a voice, 5 voices (supersaw with 6, delay and reverb: 97 %); weigh the parts once sounds get heavier
-    voices = 1 if voice["mono"] else max(1, min(voice["polyphony"], MAX["voices"] - (waves > 12), int(os.environ.get("VOICES", MAX["voices"]))))
+    voices = 1 if voice["mono"] else max(1, min(voice["polyphony"], most, int(os.environ.get("VOICES", most))))
     if not voice["mono"] and voices < voice["polyphony"]:
         print(f"{name}: polyphony {voice['polyphony']} -> {voices}", file=sys.stderr)
 

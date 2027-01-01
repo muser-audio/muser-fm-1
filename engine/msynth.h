@@ -35,7 +35,7 @@ typedef struct {
     float position, level, semis, detune, phase, random_phase;
     uint8_t unison;
     uint8_t cross;               /* warped, or has to do with another oscillator: rendered by cross(), not wave() */
-    uint8_t from, needed, sync, warp;                /* from: the one that modulates it; needed: it modulates one itself */
+    uint8_t wired, from, needed, sync, warp;         /* wired: modulated by another or modulating one; from: the one that modulates it; needed: it modulates one itself */
     float fm, ring, am, warp_amount, ratio;          /* fm in turns; ratio: the pitch of `from` over its own */
     const ms_seat *seat;         /* one for each unison voice */
 } ms_osc;

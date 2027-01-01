@@ -16,7 +16,7 @@ from pathlib import Path
 import mido
 
 
-SOUNDS = [l.strip() for l in (Path(__file__).parent.parent / "firmware/sounds.txt").read_text().splitlines() if l[:1] != "#"]
+SOUNDS = [l.strip().partition("=")[0] for l in (Path(__file__).parent.parent / "firmware/sounds.txt").read_text().splitlines() if l[:1] != "#"]
 
 
 def main(most, effects=None):

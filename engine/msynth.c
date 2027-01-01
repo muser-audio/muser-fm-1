@@ -129,15 +129,38 @@ static inline uint32_t wave(const int16_t *a, const int16_t *b, int32_t pos, uin
     return ph;
 }
 
+/* The same with the whole wave squeezed into the first 1 / ratio of the turn, silence after it */
+static inline uint32_t squeezed(const int16_t *a, const int16_t *b, int32_t pos, uint32_t down, uint32_t ph, uint32_t d, float ratio,
+                                int32_t left, int32_t right, int32_t *restrict l, int32_t *restrict r, uint32_t n)
+{
+    uint32_t j, end = (uint32_t)(16777215.0f / ratio);
+    for (j = 0; j < n; j++, ph += d) {
+        uint32_t at = ph >> 8;
+        int32_t t, y;
+        if (at >= end)
+            continue;
+        at = (uint32_t)(int32_t)((float)(int32_t)at * ratio);          /* 24 bits of a turn */
+        t = (int32_t)(at << 8 >> (down - 15u) & 32767u);
+        at >>= down - 8u;
+        y = between(a + at, t);
+        if (b)
+            y += ((between(b + at, t) - y) * pos) >> 15;
+        l[j] += y * left;
+        if (r)
+            r[j] += y * right;
+    }
+    return ph;
+}
+
 /* One oscillator that is warped or modulated by another, n samples added to x. out[1..n]: what it gives to others, out[0]
  * the sample before (muser lets them hear each other a sample late, so whole runs can be done one after the other);
  * turned[1..n]: how many samples ago it began a new turn, -1 if it did not. */
 typedef struct { const float *other, *master; float *out, *turned, fm, ring, am, warp, scale, level; } ms_cross;
-static void cross(const ms_osc *o, const ms_cross *m, const int16_t *a, const int16_t *b, int32_t pos, uint32_t down, uint32_t *phase,
-                  const float *inc, float *const x[2], uint32_t n)
+static inline void cross_as(int kind, int sync, int fm, const ms_osc *o, const ms_cross *m, const int16_t *a, const int16_t *b, int32_t pos,
+                            uint32_t down, uint32_t *phase, const float *inc, float *const x[2], uint32_t n)
 {
     float sum[2][2 * MS_CHUNK] = {{0}}, mono[2 * MS_CHUNK] = {0}, root = o->unison == 1 ? 1.0f : exp2_(-0.5f * log2_((float)o->unison)),
-          ratio = o->warp == MS_W_SYNC ? 1.0f + 7.0f * m->warp : 1.0f / (1.0f - 0.9f * m->warp), whole, gap;
+          ratio = kind == MS_W_SYNC ? 1.0f + 7.0f * m->warp : 1.0f / (1.0f - 0.9f * m->warp), whole, gap;
     uint32_t u, j;
     int own = m->other == m->out;                    /* modulates itself (one voice: the converter sees to that) */
     whole = ratio - (float)(int32_t)(ratio + 0.5f);
@@ -152,14 +175,14 @@ static void cross(const ms_osc *o, const ms_cross *m, const int16_t *a, const in
             float y = m->scale;
             uint32_t at;
             int32_t t, s;
-            if (o->sync && m->master[j] >= 0.0f) {
+            if (sync && m->master[j] >= 0.0f) {
                 float p = m->master[j] * inc[u];
                 ph = turns(p - (float)(int32_t)p);
             }
             at = ph;
-            if (o->warp) {
+            if (kind) {
                 float p = (float)(ph >> 8) * (1.0f / 16777216.0f), q = p * ratio;
-                if (o->warp == MS_W_SYNC) {
+                if (kind == MS_W_SYNC) {
                     at = turns(q - (float)(int32_t)q);
                     if (p > 0.97f)
                         y *= 1.0f - gap * (1.0f - (1.0f - p) * (1.0f / 0.03f));
@@ -169,7 +192,7 @@ static void cross(const ms_osc *o, const ms_cross *m, const int16_t *a, const in
                     y = 0.0f;
                 }
             }
-            if (m->fm > 0.0f) {
+            if (fm) {
                 float p = m->fm * m->other[j];
                 at += (uint32_t)((int32_t)((p - (float)(int32_t)p) * 8388608.0f)) << 9;
             }
@@ -199,6 +222,17 @@ static void cross(const ms_osc *o, const ms_cross *m, const int16_t *a, const in
         x[0][j] += sum[0][j] * g;
         x[1][j] += sum[1][j] * g;
     }
+}
+
+static void cross(const ms_osc *o, const ms_cross *m, const int16_t *a, const int16_t *b, int32_t pos, uint32_t down, uint32_t *phase,
+                  const float *inc, float *const x[2], uint32_t n)      /* a loop for each common kind */
+{
+    if (o->warp == MS_W_OFF && !o->sync && m->fm > 0.0f)
+        cross_as(MS_W_OFF, 0, 1, o, m, a, b, pos, down, phase, inc, x, n);
+    else if (o->warp == MS_W_OFF && !o->sync)
+        cross_as(MS_W_OFF, 0, 0, o, m, a, b, pos, down, phase, inc, x, n);
+    else
+        cross_as(o->warp, o->sync, m->fm > 0.0f, o, m, a, b, pos, down, phase, inc, x, n);
 }
 
 static void svf_coef(const ms_patch *p, float cutoff, float res, float *g, float *k)
@@ -328,7 +362,7 @@ static void voice_render(const msynth *s, ms_now *now, ms_voice *v, float *out[2
         pos = clampf(o->position + add[MS_T_POS + i], 0.0f, 1.0f) * (float)(t->frames - 1);
         frame = (int32_t)pos;
         pos15 = (int32_t)((pos - (float)frame) * 32767.0f);
-        if (o->cross) {
+        if (o->cross && !(o->warp == MS_W_SQUEEZE && !o->wired)) {
             const int16_t *a = l->data + frame * ((1 << l->bits) + 1);
             ms_cross m = {mono[o->from], turned[o->from] + (o->from < i), mono[i], turned[i], fm, ring, o->am, warp, t->scale, level / t->scale};
             mono[i][0] = v->last[i];
@@ -351,6 +385,10 @@ static void voice_render(const msynth *s, ms_now *now, ms_voice *v, float *out[2
             int32_t left = (int32_t)(o->seat[u].left * level * MIX + 0.5f), right = (int32_t)(o->seat[u].right * level * MIX + 0.5f);
             if (level <= 0.0f)
                 ph += d * n;
+            else if (o->warp)                        /* squeezed, and that alone */
+                ph = b && channels == 2 ? squeezed(a, b, pos15, down, ph, d, 1.0f / (1.0f - 0.9f * warp), left, right, w[0], w[1], n)
+                   : b ? squeezed(a, b, pos15, down, ph, d, 1.0f / (1.0f - 0.9f * warp), left, 0, w[0], 0, n)
+                   : squeezed(a, 0, 0, down, ph, d, 1.0f / (1.0f - 0.9f * warp), left, right, w[0], channels == 2 ? w[1] : 0, n);
             else if (b && channels == 2)
                 ph = wave(a, b, pos15, down, ph, d, left, right, w[0], w[1], n);
             else if (b)

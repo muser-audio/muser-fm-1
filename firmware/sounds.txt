@@ -1,4 +1,4 @@
-# the sounds in the firmware, in the order PRESET goes through them. They share 4 wavetables; these convert too, but their own
+# the sounds in the firmware, in the order PRESET goes through them; =4: that many voices at most, more are too much for the chip. They share 4 wavetables; these convert too, but their own
 # wavetable does not fit beside those: chaos-lead endless-fall endless-rise evolving-pad fractal-pad hollow-lead prime-organ wobble-bass
 # plucks and keys
 cloudbeer/pluck
@@ -22,8 +22,8 @@ cloudbeer/music-box
 cloudbeer/water-drops
 cloudbeer/bouncing-marble
 # leads
-cloudbeer/supersaw
-cloudbeer/hoover
+cloudbeer/supersaw=5
+cloudbeer/hoover=4
 cloudbeer/sync-lead
 cloudbeer/chip-lead
 cloudbeer/feedback-lead
@@ -32,10 +32,10 @@ cloudbeer/whistle-lead
 cloudbeer/funk-worm
 # pads
 cloudbeer/warm-pad
-cloudbeer/choir-pad
+cloudbeer/choir-pad=4
 cloudbeer/pwm-pad
 cloudbeer/pure-chord
-cloudbeer/dark-drone
+cloudbeer/dark-drone=5
 cloudbeer/bottle-choir
 cloudbeer/trance-gate
 # basses
