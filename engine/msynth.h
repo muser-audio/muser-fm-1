@@ -89,7 +89,7 @@ typedef struct ms_patch {
 
 typedef struct { uint8_t stage, before; float level, t, from, before_t; } ms_env_state;
 typedef struct {
-    uint8_t key, held, layer;
+    uint8_t key, held, layer, of;                    /* of: the msynth in the room it sounds for */
     uint32_t order;
     float pitch, target, velocity, random, pressure, age, since_off, amp;
     ms_env_state env[MS_ENVS];
@@ -98,7 +98,7 @@ typedef struct {
     uint32_t phase[MS_OSC][MS_UNISON], sub_phase;
     float svf[2][4];
     float last[MS_OSC], turned[MS_OSC];              /* cross(): the last sample; how far into a turn it was, -1 no new turn */
-    float pink[3];
+    float pink[3], shown[2];     /* shown: the last it gave */
 } ms_voice;
 typedef struct {                 /* what moves with time for all voices alike; each core walks its own copy through a block */
     uint32_t rng;
@@ -107,32 +107,39 @@ typedef struct {                 /* what moves with time for all voices alike; e
     uint32_t chunk;
     struct { float at, chaos[3], a, b, chaos_at; uint32_t round; } free[MS_LAYER][MS_LFO];        /* the LFOs that do not begin with a note */
 } ms_now;
-typedef struct {
+typedef struct ms_room ms_room;
+typedef struct {                 /* a sound that is played: several can share the voices of a room */
+    ms_room *room;
     const ms_patch *p;
-    ms_voice v[MS_VOICES];       /* note 0's singers, note 1's, .. */
-    ms_modal modal[MS_NOTES];
-    uint32_t layers, stereo, ring;                   /* ring: blocks the throats still sound after the last voice */
+    uint32_t of, layers, stereo, ring;               /* ring: blocks the throats still sound after the last voice */
     struct { float c[MS_EQ][5], z[MS_EQ][2]; uint32_t next; } throat[MS_LAYER];
-    uint32_t order;
     float macro[MS_MACRO], wheel, pressure;          /* set these; the sound follows within some milliseconds */
     float bend;                                      /* semitones */
     float vibrato, vibrato_rate, wobble, wobble_rate;                /* over the sound's own: semitones, Hz; how far the filter (or, without one, the level) goes down, 0..1, Hz */
     ms_now now;
     uint32_t part_of[2];                             /* the voices each part renders, a bit for each */
     float band[2][MS_BANDS][4];                      /* part: the filters of the noise for partials */
-    float over[2][2][2 * MS_BLOCK];                  /* part, channel: twice the output rate (with throats: once) */
-    float hist[2][62 + 2 * MS_BLOCK];
 } msynth;
+struct ms_room {
+    msynth *synth;
+    uint32_t n, most, order, stereo;                 /* most: notes at once, of all sounds together */
+    ms_voice v[MS_VOICES];       /* note i's singers from i * layers on */
+    ms_modal modal[MS_NOTES];
+    float off[2];                /* what voices taken for another sound leave behind, fading */
+    float out[2][62 + 2 * MS_BLOCK], out1[2][2 * MS_BLOCK];          /* channel: part 0's at twice the output rate, after the last 62 of the block before; part 1's (ms_end is done with out1[0] before it writes: lr may be there) */
+};
 
 static inline const ms_patch *ms_layer(const ms_patch *p, uint32_t i) { return i ? &p->more[i - 1u] : p; }
-static inline const ms_voice *ms_note(const msynth *s, uint32_t i) { return i < MS_NOTES && i * s->layers < MS_VOICES ? &s->v[i * s->layers] : 0; }      /* its first singer */
+static inline const ms_voice *ms_note(const msynth *s, uint32_t i) { return i < MS_NOTES && i * s->layers < MS_VOICES && s->room->v[i * s->layers].of == s->of ? &s->room->v[i * s->layers] : 0; }      /* its first singer */
 
+void ms_open(ms_room *r, msynth *s, uint32_t n);         /* before the ms_init of each */
 void ms_init(msynth *s, const ms_patch *p);
 void ms_note_on(msynth *s, uint8_t key, float velocity);
 void ms_note_off(msynth *s, uint8_t key);
-void ms_render(msynth *s, float *lr, uint32_t frames);   /* interleaved stereo, around -1..1, not limited */
+void ms_shed(ms_room *r);        /* a note less at once, until the next ms_init */
+void ms_render(ms_room *r, float *lr, uint32_t frames);   /* interleaved stereo, around -1..1, not limited */
 
 /* or a block (up to MS_BLOCK) on two cores: ms_begin; ms_voices for part 0 and part 1 at the same time; then ms_end */
-void ms_begin(msynth *s);
-void ms_voices(msynth *s, uint32_t part, uint32_t frames);
-void ms_end(msynth *s, float *lr, uint32_t frames);
+void ms_begin(ms_room *r);
+void ms_voices(ms_room *r, uint32_t part, uint32_t frames);
+void ms_end(ms_room *r, float *lr, uint32_t frames);

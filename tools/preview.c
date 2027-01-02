@@ -12,6 +12,7 @@ int main(int n, char **arg)
 {
     static uint32_t room[1 << 20];
     static msynth s;
+    static ms_room room_of_s;
     static msfx fx;
     static ms_loaded l;
     static float buf[512];
@@ -23,11 +24,12 @@ int main(int n, char **arg)
     if (which >= ms_bank_sounds((uint8_t *)room, bytes, TABLES, N_TABLES))
         return 1;
     ms_bank_load((uint8_t *)room, which, TABLES, N_TABLES, &l);
+    ms_open(&room_of_s, &s, 1);
     ms_init(&s, &l.p);
     msfx_init(&fx, l.p.fx, l.p.n_fx);
     while (scanf("%lf %u %f", &at, &key, &velocity) == 3) {
         for (; now < at; now += 64 / 44100.0) {
-            ms_render(&s, buf, 64);
+            ms_render(&room_of_s, buf, 64);
             msfx_render(&fx, buf, 64);
             fwrite(buf, 8, 64, stdout);
         }

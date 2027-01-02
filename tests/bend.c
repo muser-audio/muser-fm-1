@@ -9,13 +9,14 @@
 
 static uint32_t room[1 << 20];
 static msynth s;
+static ms_room room_of_s;
 static ms_loaded l;
 
 static float loudest(float top)              /* of the next 0.1 s */
 {
     float b[128];
     for (int n = 0; n < 69; n++) {
-        ms_render(&s, b, 64);
+        ms_render(&room_of_s, b, 64);
         for (int i = 0; i < 128; i++)
             top = !isfinite(b[i]) ? INFINITY : fabsf(b[i]) > top ? fabsf(b[i]) : top;
     }
@@ -25,6 +26,7 @@ static float play(int macros, int bent)
 {
     static const uint8_t key[] = {60, 64, 67, 72, 69, 67, 48, 84, 55, 91, 43, 96, 36, 79, 80, 81};
     float top = 0.0f;
+    ms_open(&room_of_s, &s, 1);
     ms_init(&s, &l.p);
     for (int i = 0; i < MS_MACRO && macros; i++)
         s.macro[i] = macros > 0;
@@ -44,10 +46,11 @@ static float play(int macros, int bent)
 static int comes_round(void)                 /* is a block's noise soon after the start of the one before? */
 {
     float lr[128];
+    ms_open(&room_of_s, &s, 1);
     ms_init(&s, &l.p);
     for (int b = 0; b < 200; b++) {
         uint32_t was = s.now.rng;
-        ms_render(&s, lr, 64);
+        ms_render(&room_of_s, lr, 64);
         for (int i = 0; i < 1000; i++) {
             random_(&was);
             if (was == s.now.rng)

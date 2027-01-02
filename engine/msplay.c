@@ -38,18 +38,18 @@ int play_holds(const ms_play *p, uint32_t note) { return p->was.mode ? p->soundi
 static void end(ms_play *p, msynth *s, uint32_t note)
 {
     if (!loop_off(&p->loop, (uint8_t)note))
-        ms_note_off(s, (uint8_t)note);
+        ms_note_off(s + p->loop.hand, (uint8_t)note);
 }
 static void begin(ms_play *p, msynth *s, uint32_t note, uint32_t velocity)
 {
     loop_on(&p->loop, (uint8_t)note, (uint8_t)velocity);
-    ms_note_on(s, (uint8_t)note, (float)velocity / 127.0f);
+    ms_note_on(s + p->loop.hand, (uint8_t)note, (float)velocity / 127.0f);
     p->last = (uint8_t)note;
 }
 static void begin_all(ms_play *p, msynth *s, uint32_t i)
 {
     uint32_t k;
-    for (k = s->p->mono ? 1u : p->down[i].n; k--;)       /* the lowest last: it is the one on the screen, and the one a mono sound plays */
+    for (k = s[p->loop.hand].p->mono ? 1u : p->down[i].n; k--;)       /* the lowest last: it is the one on the screen, and the one a mono sound plays */
         begin(p, s, p->down[i].note[k], p->down[i].velocity);
 }
 static void drop(ms_play *p, msynth *s, uint32_t i)
@@ -90,6 +90,19 @@ void play_clear(ms_play *p)
     p->n_down = p->step = 0;
     p->to_next = p->to_off = 0.0f;
     p->sounding = p->last = 255;
+}
+void play_hand(ms_play *p, msynth *s, uint32_t hand)
+{
+    uint32_t i, k;
+    if (p->was.mode) {
+        arp_off(p, s);
+    } else {
+        for (i = 0; i < p->n_down; i++)
+            for (k = 0; k < p->down[i].n; k++)
+                end(p, s, p->down[i].note[k]);
+        play_clear(p);
+    }
+    p->loop.hand = (uint8_t)hand;
 }
 void play_on(ms_play *p, msynth *s, uint8_t key, uint8_t velocity)
 {

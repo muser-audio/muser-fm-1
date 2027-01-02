@@ -357,7 +357,7 @@ static void modal_start(msynth *s, ms_voice *v, const void *data, int running)
     const modal_note *best = modal_nearest(h, v->key);
     const modal_partial *from;
     const modal_band *band;
-    ms_modal *m = &s->modal[v - s->v];
+    ms_modal *m = &s->room->modal[v - s->room->v];
     float w[MS_LAYERS] = {0}, loud = 1.0f, hard = v->velocity * 127.0f, longer = exp2_(4.0f * s->macro[1] - 2.0f), knock = 4.0f * s->macro[2] * s->macro[2], bright = (s->macro[0] - 0.5f) * 1.6f;
     uint32_t i, k;
     if (h->held)                 /* the second macro is its vibrato */
@@ -572,7 +572,7 @@ static void voice_render(msynth *s, ms_now *now, ms_voice *v, const float noise[
     base = v->pitch + s->bend * p->pitch_bend + add[MS_T_ALL];
     if (s->vibrato > 0.0f)
         base += now->vibrato;
-    if (modal_of(p) && !modal_render(&s->modal[v - s->v], base, noise, x[0], x[1], n / 2u))
+    if (modal_of(p) && !modal_render(&s->room->modal[v - s->room->v], base, noise, x[0], x[1], n / 2u))
         v->env[0].stage = IDLE;
     for (which = 0; which < (modal_of(p) ? 0 : p->n_osc); which++) {
         const ms_osc *o = &p->osc[i = p->order[which]];
@@ -699,14 +699,18 @@ static void voice_render(msynth *s, ms_now *now, ms_voice *v, const float noise[
         for (c = 0; c < channels; c++)
             filter(p, v->svf[c], x[c], n, g, k);
     }
-    level = 1.0f - p->velocity + p->velocity * v->velocity * v->velocity * 1.6f;
+    level = (1.0f - p->velocity + p->velocity * v->velocity * v->velocity * 1.6f) * s->p->gain;
     amp = src[MS_S_ENV] * level * (add[MS_T_AMP] > -1.0f ? 1.0f + add[MS_T_AMP] : 0.0f);
     if (!p->filter && s->wobble > 0.0f)
         amp *= 1.0f - now->wobble;
     step = (amp - v->amp) / (float)n;
-    for (c = 0; c < channels; c++)
+    for (c = 0; c < channels; c++) {
         for (j = 0; j < n; j++)
-            out[c][j] += x[c][j] * (v->amp + step * (float)(j + 1));
+            out[c][j] += x[c][j] *= v->amp + step * (float)(j + 1);
+        v->shown[c] = 0.5f * (x[c][n - 2] + x[c][n - 1]);            /* partials are in every other one */
+    }
+    if (channels == 1)
+        v->shown[1] = v->shown[0];
     v->amp = amp;
 }
 
@@ -770,15 +774,46 @@ static void throat_render(msynth *s, const ms_now *now, uint32_t layer, float *r
 }
 
 /* ---- the synth ---- */
+static int sounding(const ms_voice *v) { return v->env[0].stage != IDLE; }
+static void cut(ms_room *r, ms_voice *v)     /* its note ends here, for another sound; without a click */
+{
+    uint32_t i, c, layers = r->synth[v->of].layers;
+    v -= v->layer;
+    for (i = 0; i < layers; i++) {
+        for (c = 0; c < 2 && layers == 1 && sounding(v); c++)
+            r->off[c] += v->shown[c];
+        v[i].env[0].stage = IDLE;
+        v[i].held = 0;
+    }
+}
+void ms_open(ms_room *r, msynth *s, uint32_t n)
+{
+    uint32_t i;
+    for (i = 0; i < sizeof *r; i++)
+        ((volatile uint8_t *)r)[i] = 0;
+    r->synth = s;
+    r->n = n;
+    for (i = 0; i < n; i++) {
+        s[i].room = r;
+        s[i].of = i;
+        s[i].p = 0;
+        s[i].layers = 1;
+    }
+}
 void ms_init(msynth *s, const ms_patch *p)
 {
-    uint32_t i, k;
+    ms_room *r = s->room;
+    uint32_t i, k, of = s->of;
+    for (i = 0; i < MS_VOICES; i++)
+        if (sounding(&r->v[i]) && r->v[i].of == of)
+            cut(r, &r->v[i]);
     for (i = 0; i < sizeof *s; i++)
         ((volatile uint8_t *)s)[i] = 0;
+    r->most = MS_NOTES;
+    s->room = r;
+    s->of = of;
     s->p = p;
-    s->now.rng = 0x9E3779B9u;
-    for (i = 0; i < MS_VOICES * MS_OSC * MS_UNISON; i++)
-        s->v[i / (MS_OSC * MS_UNISON)].inc_at[i / MS_UNISON % MS_OSC][i % MS_UNISON] = -1e9f;     /* no pitch yet */
+    s->now.rng = 0x9E3779B9u + of * 0x6D2B79F5u;
     for (i = 0; i < MS_MACRO; i++)
         s->macro[i] = s->now.macro[i] = p->macro[i];
     s->layers = p->throat ? p->throat->layers : 1u;
@@ -804,7 +839,7 @@ static void strike(msynth *s, ms_voice *v, const ms_patch *p, uint8_t key, float
     int running = v->env[0].stage != IDLE, tied = p->mono && p->legato && running && (v->held || v->since_off < 0.012f);
     v->key = key;
     v->held = 1;
-    v->order = s->order;
+    v->order = s->room->order;
     v->velocity = clampf(velocity, 0.0f, 1.0f);
     v->target = key;
     if (tied) {                  /* the envelopes carry on */
@@ -844,45 +879,108 @@ static void strike(msynth *s, ms_voice *v, const ms_patch *p, uint8_t key, float
         v->svf[0][i] = v->svf[1][i] = 0.0f;
 }
 
-void ms_note_on(msynth *s, uint8_t key, float velocity)
+/* which note goes first when there is no room: one of the sound with the most of them, released before held, the oldest; 0: it is silent */
+static uint64_t worth(const ms_voice *v, const uint32_t *notes)
+{
+    return sounding(v) ? (uint64_t)(MS_NOTES + 1u - notes[v->of]) << 33 | (uint64_t)v->held << 32 | v->order : 0;
+}
+static uint32_t count(const ms_room *r, uint32_t *notes)     /* of each sound; -> all */
+{
+    uint32_t i, all = 0;
+    for (i = 0; i < r->n; i++)
+        notes[i] = 0;
+    for (i = 0; i < MS_VOICES; i++)
+        if (sounding(&r->v[i]) && !r->v[i].layer)
+            notes[r->v[i].of]++, all++;
+    return all;
+}
+static ms_voice *first_to_go(ms_room *r, const uint32_t *notes)
+{
+    ms_voice *v = 0;
+    uint32_t i;
+    for (i = 0; i < MS_VOICES; i++)
+        if (sounding(&r->v[i]) && (!v || worth(&r->v[i], notes) < worth(v, notes)))
+            v = &r->v[i];
+    return v ? v - v->layer : 0;
+}
+/* the same key again, else a free voice, else the first to go; of this sound when it has all it may have */
+static ms_voice *room_for(msynth *s, uint32_t key)
 {
     const ms_patch *p = s->p;
-    ms_voice *v = s->v;
-    uint32_t i;
-    if (!p->mono) {              /* the same key again, else a free voice, else the one released (or begun) first */
-        ms_voice *same = 0, *idle = 0, *old = s->v;
-        uint32_t group = modal_of(p) ? modal_nearest(modal_of(p), key)->group : 0;
-        for (i = 0; i < p->voices; i++) {
-            ms_voice *w = &s->v[i * s->layers];
-            if (w->env[0].stage == IDLE)
-                idle = idle ? idle : w;
-            else if (w->key == key || (group && modal_nearest(modal_of(p), w->key)->group == group))      /* or one it stops: a hat closes */
-                same = w;
-            if (w->held < old->held || (w->held == old->held && w->order < old->order))
-                old = w;
-        }
-        v = same ? same : idle ? idle : old;
+    ms_room *r = s->room;
+    uint32_t notes[MS_NOTES], i, k, all = count(r, notes), group = modal_of(p) ? modal_nearest(modal_of(p), key)->group : 0;
+    ms_voice *same = 0, *best = 0, *old;
+    uint64_t least = 0;
+    for (; all > r->most; all = count(r, notes))     /* there may be fewer now: ms_shed */
+        cut(r, first_to_go(r, notes));
+    for (i = 0; i < MS_NOTES && (i + 1u) * s->layers <= MS_VOICES; i++) {
+        ms_voice *w = &r->v[i * s->layers];
+        int own = sounding(w) && w->of == s->of;
+        uint64_t x = 0;
+        if (own && (p->mono || w->key == key || (group && modal_nearest(modal_of(p), w->key)->group == group)))      /* or one it stops: a hat closes */
+            same = w;
+        if (notes[s->of] >= p->voices && !own)
+            continue;
+        for (k = 0; k < s->layers; k++)
+            x = worth(&w[k], notes) > x ? worth(&w[k], notes) : x;
+        if (!best || x < least)
+            best = w, least = x;
     }
-    s->order++;
+    if (same || (best && least) || all < r->most)
+        return same ? same : best;
+    old = first_to_go(r, notes);
+    if (old->of == s->of)
+        return old;
+    cut(r, old);
+    return best;
+}
+void ms_note_on(msynth *s, uint8_t key, float velocity)
+{
+    ms_voice *v = room_for(s, key);
+    uint32_t i, k;
+    if (!v)
+        return;
+    s->room->order++;
     for (i = 0; i < s->layers; i++) {
+        if (sounding(&v[i]) && v[i].of != s->of)
+            cut(s->room, &v[i]);
+        if (!sounding(&v[i]))
+            for (k = 0; k < MS_OSC * MS_UNISON; k++)
+                v[i].inc_at[k / MS_UNISON][k % MS_UNISON] = -1e9f;   /* no pitch yet */
         v[i].layer = (uint8_t)i;
-        strike(s, &v[i], ms_layer(p, i), key, velocity);
+        v[i].of = (uint8_t)s->of;
+        strike(s, &v[i], ms_layer(s->p, i), key, velocity);
     }
 }
 
+static void release(const ms_patch *p, ms_voice *v)
+{
+    uint32_t e;
+    v->held = 0;
+    v->since_off = 0.0f;
+    for (e = 0; e < p->n_env; e++)
+        if (v->env[e].stage != IDLE)
+            gate(&v->env[e], 0);
+}
 void ms_note_off(msynth *s, uint8_t key)
 {
-    uint32_t i, e;
-    for (i = 0; i < (s->p->mono ? 1u : s->p->voices) * s->layers; i++) {
-        ms_voice *v = &s->v[i];
-        if (!v->held || v->key != key)
-            continue;
-        v->held = 0;
-        v->since_off = 0.0f;
-        for (e = 0; e < s->p->n_env; e++)
-            if (v->env[e].stage != IDLE)
-                gate(&v->env[e], 0);
+    uint32_t i;
+    for (i = 0; i < MS_VOICES; i++) {
+        ms_voice *v = &s->room->v[i];
+        if (v->held && v->of == s->of && v->key == key)
+            release(s->p, v);
     }
+}
+void ms_shed(ms_room *r)
+{
+    uint32_t notes[MS_NOTES], i, n = count(r, notes);
+    ms_voice *v = first_to_go(r, notes);
+    if (!v || n <= (r->synth[v->of].layers > 1u ? 2u : 3u))
+        return;
+    r->most = n - 1u;
+    for (i = 0; i < r->synth[v->of].layers; i++)
+        if (v[i].held)
+            release(r->synth[v->of].p, &v[i]);
 }
 
 /* muser's 63-tap half-band low-pass: every other tap is zero but the middle one, and it is symmetric */
@@ -891,17 +989,23 @@ static const float HALF[16] = {
 #include "halfband.inc"
 };
 
-void ms_begin(msynth *s)
+void ms_begin(ms_room *r)
 {
     uint32_t i, part = 1;        /* an odd voice goes to part 1: part 0's core also has ms_end to do */
-    s->part_of[0] = s->part_of[1] = 0;
-    s->ring -= s->ring > 0;
-    for (i = 0; i < (s->p->mono ? 1u : s->p->voices) * s->layers; i++)
-        if (s->v[i].env[0].stage != IDLE) {
-            s->part_of[s->p->throat ? (i % s->layers) & 1u : part] |= 1u << i;      /* a singer stays on one core, with the throat */
+    r->stereo = 0;
+    for (i = 0; i < r->n; i++) {
+        r->synth[i].part_of[0] = r->synth[i].part_of[1] = 0;
+        r->synth[i].ring -= r->synth[i].ring > 0;
+    }
+    for (i = 0; i < MS_VOICES; i++)
+        if (sounding(&r->v[i])) {
+            msynth *s = &r->synth[r->v[i].of];
+            s->part_of[s->p->throat ? r->v[i].layer & 1u : part] |= 1u << i;         /* a singer stays on one core, with the throat */
             part ^= 1u;
             s->ring = 8;
         }
+    for (i = 0; i < r->n; i++)
+        r->stereo |= r->synth[i].ring && r->synth[i].stereo;
 }
 
 static void move(const msynth *s, ms_now *now, uint32_t n)
@@ -938,83 +1042,103 @@ static void move(const msynth *s, ms_now *now, uint32_t n)
     }
 }
 
-void ms_voices(msynth *s, uint32_t part, uint32_t frames)
+static void sound_render(msynth *s, uint32_t part, uint32_t frames, float *const to[2])
 {
     ms_now mine = s->now;        /* ms_end moves s->now itself, when both parts are done */
-    uint32_t at, i, c, over = s->p->throat ? 1 : 2, chunk = 2 * MS_CHUNK / over;
-    for (c = 0; c < (s->stereo ? 2u : 1u); c++)
-        for (i = 0; i < over * frames; i++)
-            s->over[part][c][i] = 0.0f;
-    if (!s->part_of[part] && !(s->p->throat && s->ring && part < s->layers))
-        return;
+    ms_room *r = s->room;
+    uint32_t at, i, j, c, over = s->p->throat ? 1 : 2, chunk = 2 * MS_CHUNK / over;
     mine.rng ^= part * 0x5A5A5A5Au;                  /* not the same noise on both cores */
     mine.rng += !mine.rng;                           /* 0 would stay 0 */
     for (at = 0; at < frames; at += chunk) {
         uint32_t n = frames - at < chunk ? frames - at : chunk;
-        float *out[2] = {s->over[part][0] + over * at, s->over[part][1] + over * at};
+        float mix[2][2 * MS_CHUNK] = {{0}}, *out[2] = {mix[0], mix[1]};
         float noise[MS_BANDS][MS_CHUNK];
         uint32_t wanted = 0;
         for (i = 0; i < MS_NOTES && modal_of(s->p); i++)
-            if (s->part_of[part] >> i & 1u && s->v[i].env[0].stage != IDLE)
-                wanted |= s->modal[i].bands;
+            if (s->part_of[part] >> i & 1u && sounding(&r->v[i]))
+                wanted |= r->modal[i].bands;
         if (wanted)
             modal_noise(s, part, &mine, wanted, noise, n);
-        if (s->p->throat) {
-            for (c = part; c < s->layers; c += 2) {
-                float sung[2 * MS_CHUNK] = {0}, *to[2] = {sung, 0};
-                for (i = c; i < MS_VOICES; i += s->layers)
-                    if (s->part_of[part] >> i & 1u && s->v[i].env[0].stage != IDLE)
-                        voice_render(s, &mine, &s->v[i], noise, to, n);
-                throat_render(s, &mine, c, sung, out, n);
-            }
-            move(s, &mine, n);
-            continue;
+        for (c = part; c < s->layers && s->p->throat; c += 2) {
+            float sung[2 * MS_CHUNK] = {0}, *dry[2] = {sung, 0};
+            for (i = 0; i < MS_VOICES; i++)
+                if (s->part_of[part] >> i & 1u && r->v[i].layer == c && sounding(&r->v[i]))
+                    voice_render(s, &mine, &r->v[i], noise, dry, n);
+            throat_render(s, &mine, c, sung, out, n);
         }
-        for (i = 0; i < MS_NOTES; i++)
-            if (s->part_of[part] >> i & 1u && s->v[i].env[0].stage != IDLE)
-                voice_render(s, &mine, &s->v[i], noise, out, 2 * n);
+        for (i = 0; i < MS_NOTES && !s->p->throat; i++)
+            if (s->part_of[part] >> i & 1u && sounding(&r->v[i]))
+                voice_render(s, &mine, &r->v[i], noise, out, 2 * n);
+        for (c = 0; c < (r->stereo ? 2u : 1u); c++) {
+            const float *from = mix[s->stereo ? c : 0];
+            float *x = to[c] + 2 * at;
+            if (over == 1)       /* only the middle tap of the half-band filter, 1/2, meets these: they go through as they are */
+                for (j = 0; j < n; j++)
+                    x[2 * j] += 2.0f * from[j];
+            else
+                for (j = 0; j < 2 * n; j++)
+                    x[j] += from[j];
+        }
         move(s, &mine, n);
     }
 }
-
-void ms_end(msynth *s, float *lr, uint32_t frames)
+void ms_voices(ms_room *r, uint32_t part, uint32_t frames)
 {
-    uint32_t i, j, f, c, channels = s->stereo ? 2 : 1;
-    for (i = 0; i < frames; i += MS_CHUNK)
-        move(s, &s->now, frames - i < MS_CHUNK ? frames - i : MS_CHUNK);
-    s->now.rng = s->now.rng * 1664525u + 1013904223u;            /* somewhere else: one step on, and the next block's noise is this one's again, a tone */
-    for (c = 0; c < channels; c++) {
-        float *h = s->hist[c], gain = s->p->gain;
-        if (s->p->throat) {
-            for (f = 0; f < frames; f++)
-                lr[2 * f + c] = (s->over[0][c][f] + s->over[1][c][f]) * gain;
-            continue;
+    float *const to[2] = {part ? r->out1[0] : r->out[0] + 62, part ? r->out1[1] : r->out[1] + 62};
+    uint32_t i, c;
+    for (c = 0; c < (r->stereo ? 2u : 1u); c++)
+        for (i = 0; i < 2 * frames; i++)
+            to[c][i] = 0.0f;
+    for (i = 0; i < r->n; i++) {
+        msynth *s = &r->synth[i];
+        if (s->part_of[part] || (s->ring && s->p->throat && part < s->layers))
+            sound_render(s, part, frames, to);
+    }
+}
+
+void ms_end(ms_room *r, float *lr, uint32_t frames)
+{
+    uint32_t i, j, f, c;
+    for (j = 0; j < r->n; j++) {
+        msynth *s = &r->synth[j];
+        for (i = 0; i < frames && s->p; i += MS_CHUNK)
+            move(s, &s->now, frames - i < MS_CHUNK ? frames - i : MS_CHUNK);
+        s->now.rng = s->now.rng * 1664525u + 1013904223u;        /* somewhere else: one step on, and the next block's noise is this one's again, a tone */
+    }
+    for (c = 0; c < (r->stereo ? 2u : 1u); c++) {
+        float *h = r->out[c], off = r->off[c];
+        for (j = 0; j < 2 * frames; j++) {
+            h[62 + j] += r->out1[c][j] + off;
+            off *= 0.99f;
         }
-        for (j = 0; j < 2 * frames; j++)
-            h[62 + j] = s->over[0][c][j] + s->over[1][c][j];
+        r->off[c] = off > 1e-6f || off < -1e-6f ? off : 0.0f;
         for (f = 0; f < frames; f++) {
             const float *a = h + 2 * f + 1, *b = a + 62;
             float y = a[31] * HALF_MID;
             for (i = 0; i < 16; i++)
                 y += HALF[i] * (a[2 * i] + b[-2 * (int32_t)i]);
-            lr[2 * f + c] = y * gain;
+            lr[2 * f + c] = y;
         }
         for (j = 0; j < 62; j++)
             h[j] = h[j + 2 * frames];
     }
-    if (channels == 1)
+    if (!r->stereo) {
+        r->off[1] = r->off[0];
+        for (j = 0; j < 62; j++)
+            r->out[1][j] = r->out[0][j];
         for (f = 0; f < frames; f++)
             lr[2 * f + 1] = lr[2 * f];
+    }
 }
 
-void ms_render(msynth *s, float *lr, uint32_t frames)
+void ms_render(ms_room *r, float *lr, uint32_t frames)
 {
     while (frames) {
         uint32_t n = frames < MS_BLOCK ? frames : MS_BLOCK;
-        ms_begin(s);
-        ms_voices(s, 0, n);
-        ms_voices(s, 1, n);
-        ms_end(s, lr, n);
+        ms_begin(r);
+        ms_voices(r, 0, n);
+        ms_voices(r, 1, n);
+        ms_end(r, lr, n);
         lr += 2 * n;
         frames -= n;
     }

@@ -8,17 +8,19 @@
 int main(void)
 {
     static msynth s;
+    static ms_room room_of_s;
     static msfx fx;
     static float buf[2 * 256];
     unsigned at = 0, frame, key;
     char what[8];
     float x;
+    ms_open(&room_of_s, &s, 1);
     ms_init(&s, &PATCHES[0]);
     msfx_init(&fx, PATCHES[0].fx, PATCHES[0].n_fx);
     while (scanf("%u %7s %u %f", &frame, what, &key, &x) == 4) {
         while (at < frame) {
             unsigned n = frame - at < 256 ? frame - at : 256;
-            ms_render(&s, buf, n);
+            ms_render(&room_of_s, buf, n);
             msfx_render(&fx, buf, n);
             fwrite(buf, 8, n, stdout);
             at += n;

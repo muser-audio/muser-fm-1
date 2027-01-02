@@ -8,23 +8,23 @@ static uint32_t place(const ms_loop *l, const loop_note *e)          /* where th
     uint32_t g = GRID[l->grid];
     return (e->at + g / 2u) / g * g;
 }
-static int sounds(const ms_loop *l, uint32_t note)
+static int sounds(const ms_loop *l, uint32_t sound, uint32_t note)
 {
     uint32_t i;
     for (i = 0; i < l->n; i++)
-        if (l->note[i].left && l->note[i].note == note)
+        if (l->note[i].left && l->note[i].note == note && l->note[i].sound == sound)
             return 1;
     return 0;
 }
 static void hush(ms_play *p, msynth *s, loop_note *e)
 {
     e->left = 0;
-    if (!play_holds(p, e->note) && !sounds(&p->loop, e->note))
-        ms_note_off(s, e->note);
+    if (!(e->sound == p->loop.hand && play_holds(p, e->note)) && !sounds(&p->loop, e->sound, e->note))
+        ms_note_off(s + e->sound, e->note);
 }
 static void let_go(loop_note *e)
 {
-    e->flags &= (uint8_t)~OPEN;
+    e->flags &= 15u & ~OPEN;
     e->length += !e->length;
 }
 
@@ -34,13 +34,21 @@ void loop_let_go(ms_loop *l)
     for (i = 0; i < l->n; i++)
         let_go(&l->note[i]);
 }
+int loop_has(const ms_loop *l, uint32_t sound)
+{
+    uint32_t i;
+    for (i = 0; i < l->n; i++)
+        if (l->note[i].sound == sound)
+            return 1;
+    return 0;
+}
 int loop_off(ms_loop *l, uint8_t note)
 {
     uint32_t i;
     for (i = 0; i < l->n; i++)
-        if (l->note[i].note == note)
+        if (l->note[i].note == note && l->note[i].sound == l->hand)
             let_go(&l->note[i]);
-    return sounds(l, note);
+    return sounds(l, l->hand, note);
 }
 void loop_on(ms_loop *l, uint8_t note, uint8_t velocity)
 {
@@ -62,6 +70,7 @@ void loop_on(ms_loop *l, uint8_t note, uint8_t velocity)
     e->note = note;
     e->velocity = velocity;
     e->layer = l->layer;
+    e->sound = l->hand & 15u;
     e->flags = OPEN;
     if (l->state == LOOP_OVER && (int32_t)place(l, e) >= l->at)
         e->flags |= SKIP;
@@ -190,10 +199,10 @@ static void tick(ms_play *p, msynth *s)
         if (place(l, e) % l->length != (uint32_t)l->at)
             continue;
         if (!(e->flags & (SKIP | OPEN))) {
-            ms_note_on(s, e->note, (float)e->velocity / 127.0f);
+            ms_note_on(s + e->sound, e->note, (float)e->velocity / 127.0f);
             e->left = e->length;
         }
-        e->flags &= (uint8_t)~SKIP;
+        e->flags &= 15u & ~SKIP;
     }
     l->at++;
     if (l->state >= LOOP_PLAYING && l->at >= (int32_t)l->length)

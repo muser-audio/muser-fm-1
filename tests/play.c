@@ -1,9 +1,11 @@
 /* The player's side of the engine: settings left alone change nothing, turned to their ends nothing breaks; scales, chords, held notes, the arpeggiator, the loop.
- * ./bank.sh && cc -std=c99 -fsanitize=address,undefined -Iengine tests/play.c engine/msart.c -o bank/play && bank/play bank/sounds.bank */
+ * ./bank.sh && cc -std=c99 -fsanitize=address,undefined -Iengine tests/play.c engine/msart.c -o bank/play && bank/play bank/sounds.bank
+ * bank/play bank/sounds.bank 2 6: every sixth sound from the third on, to run six at a time */
 #undef NDEBUG
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "msynth.c"
 #include "msfx.c"
@@ -20,6 +22,7 @@
 
 static uint32_t room[1 << 17];
 static msynth s;
+static ms_room room_of_s;
 static msfx fx;
 static ms_loaded l;
 static ms_tweak t;
@@ -33,6 +36,7 @@ static void render(uint32_t sound, int layer, int step, float *to)
     memset(&t, 0, sizeof t);
     if (layer)
         tw_open(&t, &l);
+    ms_open(&room_of_s, &s, 1);
     ms_init(&s, &l.p);
     msfx_init(&fx, l.p.fx, l.p.n_fx);
     for (int i = 0; i < BLOCKS; i++, to += 512) {
@@ -44,7 +48,7 @@ static void render(uint32_t sound, int layer, int step, float *to)
             ms_note_on(&s, (uint8_t)(40 + 2 * i), 0.8f);
         if (i == 25)
             ms_note_off(&s, 40);
-        ms_render(&s, to, 256);
+        ms_render(&room_of_s, to, 256);
         msfx_render(&fx, to, 256);
     }
 }
@@ -52,13 +56,14 @@ static uint32_t held(void)                   /* the keys of the voices that are 
 {
     uint32_t i, k = 0;
     for (i = 0; i < MS_VOICES; i++)
-        if (s.v[i].held)
-            k |= 1u << (s.v[i].key - 48);
+        if (room_of_s.v[i].held)
+            k |= 1u << (room_of_s.v[i].key - 48);
     return k;
 }
 #define K(n) (1u << ((n) - 48))
 static void restart(play_set set)
 {
+    ms_open(&room_of_s, &s, 1);
     ms_init(&s, &l.p);
     play_init(&p);
     p.set = set;
@@ -96,11 +101,11 @@ static void tap(uint8_t key, uint32_t length) { play_on(&p, &s, key, 100); ticks
 /* the ticks at which key begins over the next n */
 static uint32_t begun(uint8_t key, uint32_t n, uint32_t *at)
 {
-    uint32_t i, k, got = 0, was = s.order;
-    for (i = 0; i < n; i++, was = s.order) {
+    uint32_t i, k, got = 0, was = room_of_s.order;
+    for (i = 0; i < n; i++, was = room_of_s.order) {
         ticks(1);
         for (k = 0; k < MS_VOICES; k++)
-            if (s.v[k].key == key && s.v[k].order > was && got < 8)
+            if (room_of_s.v[k].key == key && room_of_s.v[k].order > was && got < 8)
                 at[got++] = i;
     }
     return got;
@@ -219,17 +224,104 @@ static void loops(void)
     assert(begun(64, LOOP_BAR, at) == 8 && at[0] == 24 && at[1] == 72);
 }
 
+/* two sounds in a room: each note of the loop keeps its own; what one takes from the other does not click */
+static void sounds_at_once(uint32_t other)
+{
+    static msynth two[2];
+    static ms_room r;
+    static ms_loaded l2;
+    static float lr[512];
+    const play_set set = {.octaves = 1, .tempo = 120};
+    uint32_t i, k, of[2];
+    ms_bank_load((uint8_t *)room, other, OWN, N_OWN, &l2);
+#define COUNT() do { for (of[0] = of[1] = 0, k = 0; k < MS_VOICES; k++) if (r.v[k].held && !r.v[k].layer) of[r.v[k].of]++; } while (0)
+#define PASS(n) do { for (i = 0; i < (n); i++) { play_tick(&p, two, 256); ms_render(&r, lr, 256); for (k = 0; k < 512; k++) assert(isfinite(lr[k])); } } while (0)
+    ms_open(&r, two, 2);
+    ms_init(&two[0], &l.p);
+    ms_init(&two[1], &l2.p);
+    memset(&p, 0, sizeof p);
+    play_init(&p);
+    p.set = set;
+    p.loop.click = 0;
+    play_tick(&p, two, 256);
+    p.loop.ask = LOOP_REC;
+    play_tick(&p, two, 256);
+    play_on(&p, two, 60, 100);
+    PASS(20);
+    play_off(&p, two, 60);
+    PASS(320);
+    p.loop.ask = LOOP_REC;                   /* a bar of one note */
+    PASS(5);
+    assert(p.loop.state == LOOP_PLAYING && p.loop.length == LOOP_BAR);
+    PASS(40);
+    play_on(&p, two, 72, 100);               /* held, and then another sound: it ends */
+    play_hand(&p, two, 1);
+    COUNT();
+    assert(!of[0] && !of[1]);
+    p.loop.ask = LOOP_REC;
+    play_tick(&p, two, 0);
+    play_on(&p, two, 60, 100);               /* the same key with the other sound */
+    PASS(10);
+    play_off(&p, two, 60);
+    p.loop.ask = LOOP_REC;
+    play_tick(&p, two, 0);
+    assert(loop_has(&p.loop, 0) && loop_has(&p.loop, 1) && p.loop.n == 2);
+    for (uint32_t seen = 0, b = 0; b < 700; b++) {
+        PASS(1);
+        COUNT();
+        seen |= of[0] | of[1] << 1;
+        assert(of[0] <= 1 && of[1] <= 1 && (b < 699 || seen == 3));
+    }
+    p.loop.ask = LOOP_UNDO;
+    play_tick(&p, two, 0);
+    assert(loop_has(&p.loop, 0) && !loop_has(&p.loop, 1));
+    p.loop.ask = LOOP_CLEAR;
+    PASS(2);
+    ms_init(&two[1], &l2.p);                 /* its tail is over */
+    for (i = 0; i < MS_NOTES; i++)           /* all the notes for one; the other still gets its own, from the one that has the most */
+        ms_note_on(&two[0], (uint8_t)(50 + 3 * i), 0.8f);
+    PASS(20);
+    float was = lr[510], jump = 0.0f, usual = 0.0f;
+    for (i = 1; i < 256; i++)
+        usual = fmaxf(usual, fabsf(lr[2 * i] - lr[2 * i - 2]));
+    float gain = l2.p.gain;
+    l2.p.gain = 0.0f;                        /* what it has itself to say is not a click */
+    ms_note_on(&two[1], 40, 0.01f);
+    ms_render(&r, lr, 256);
+    l2.p.gain = gain;
+    jump = fabsf(lr[0] - was);
+    for (i = 1; i < 64; i++)
+        jump = fmaxf(jump, fabsf(lr[2 * i] - lr[2 * i - 2]));
+    assert(jump < 2.0f * usual + 0.02f);
+    COUNT();
+    assert(of[1] == 1 && of[0] >= 4);
+    ms_note_on(&two[1], 43, 0.8f);
+    ms_note_on(&two[0], 90, 0.8f);
+    COUNT();
+    assert(of[1] == (l2.p.mono ? 1 : 2) && of[0] >= 3);
+    ms_shed(&r);
+    k = r.most;
+    assert(k == 5);
+    for (i = 0; i < 40; i++)
+        ms_note_on(&two[i & 1], (uint8_t)(40 + i), 0.5f);
+    COUNT();
+    assert(of[0] + of[1] <= 5);
+    ms_init(&two[1], &l2.p);
+    assert(r.most == MS_NOTES);
+}
+
 int main(int n, char **arg)
 {
     static float a[BLOCKS * 512], b[BLOCKS * 512];
     FILE *f = n > 1 ? fopen(arg[1], "rb") : 0;
-    uint32_t i, k, sounds, poly = 0, bytes;
+    uint32_t i, k, sounds, poly = 0, bytes, of;
     int step;
     assert(f);
     bytes = (uint32_t)fread(room, 1, sizeof room, f);
     sounds = ms_bank_sounds((uint8_t *)room, bytes, OWN, N_OWN);
     assert(sounds);
-    for (i = 0; i < sounds; i++) {
+    of = n > 3 ? (uint32_t)atoi(arg[3]) : 1u;
+    for (i = n > 3 ? (uint32_t)atoi(arg[2]) : 0u; i < sounds; i += of) {
         render(i, 0, 0, a);
         render(i, 1, 0, b);
         if (memcmp(a, b, sizeof a))
@@ -244,6 +336,9 @@ int main(int n, char **arg)
             if (top > 40.0f)
                 printf("%s: %+d clicks a block, up to %.1f\n", l.p.name, step, (double)top);
         }
+    }
+    for (i = 0; i < sounds; i++) {
+        ms_bank_load((uint8_t *)room, i, OWN, N_OWN, &l);
         if (!l.p.mono && l.p.voices >= 5)
             poly = i;
     }
@@ -305,6 +400,8 @@ int main(int n, char **arg)
     play_tick(&p, &s, 64);
     assert(!held());
     loops();
-    printf("%u sounds the same with nothing turned, whole at the ends; scales, chords, hold, arpeggio, loop\n", (unsigned)sounds);
+    for (i = n > 3 ? (uint32_t)atoi(arg[2]) : 0u; i < sounds; i += of)
+        sounds_at_once(i);
+    printf("%u sounds the same with nothing turned, whole at the ends; scales, chords, hold, arpeggio, loop, two sounds at once\n", (unsigned)sounds);
     return 0;
 }

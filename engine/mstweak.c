@@ -103,7 +103,7 @@ void tw_apply(ms_tweak *t, ms_loaded *l, msynth *s, msfx *fx)
     ms_patch *p = &l->p;
     ms_fx *f;
     uint32_t i;
-    if (fx->room > 1u)
+    if (fx && fx->room > 1u)
         t->longest = (float)(fx->room - 1u) * (1.0f / MS_RATE);
     envelopes(t, p, t->env);
     p->cutoff = tw_value(t, TW_CUTOFF);
@@ -123,6 +123,8 @@ void tw_apply(ms_tweak *t, ms_loaded *l, msynth *s, msfx *fx)
     s->vibrato_rate = tw_value(t, TW_VIBRATO_RATE);
     s->wobble = tw_value(t, TW_WOBBLE);
     s->wobble_rate = tw_value(t, TW_WOBBLE_RATE);
+    if (!fx)                                 /* others are heard */
+        return;
     if ((f = effect(t, p, MS_X_DELAY))) {
         f->time = tw_value(t, TW_TIME);
         f->feedback = tw_value(t, TW_FEEDBACK);

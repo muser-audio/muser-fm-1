@@ -6,21 +6,28 @@
 #include "msart.h"
 #include "tables.h"                          /* TABLES[]: the wavetables in the firmware */
 
-static msynth synth;
+#define SOUNDS 4u                            /* at once: the one the keys play and those of the loop */
+static msynth synths[SOUNDS];
+static ms_room voices;
 static msfx fx PLAT_POOL;
 static const plat_file_t BANK = {0x97000u, 0x97000u, APP_BANK_BYTES};      /* one copy: two would halve the room */
 #define N_TABLES (sizeof TABLES / sizeof TABLES[0])
 static const ms_patch NONE = {.name = "NO SOUNDS", .macro_name = {"", "", "", ""}};
 static const uint8_t *bank;
-static ms_loaded loaded;
+static ms_loaded all_loaded[SOUNDS];
 static volatile int32_t nsounds;             /* 0: no bank, or a new one on its way; the audio interrupt then touches neither synth nor flash */
 static volatile int32_t sound, next;        /* the one playing, the one asked for: the audio interrupt changes over */
 static uint32_t fx_at[2];                    /* where the delay and the reverb are in the chain (the converter sees to both) */
+static volatile uint8_t fx_of;               /* whose effects they are: all sounds go through them, and while there is a loop they stay */
 
 /* what the buttons change: the screen's side writes the clicks and the settings, the audio interrupt takes them over */
 static ms_play player;
-static ms_tweak tweak;
-static volatile uint8_t retune, reload;
+static ms_tweak all_tweaks[SOUNDS];
+static int32_t sound_of[SOUNDS];             /* in the bank */
+static volatile uint8_t retune, reload, instead;      /* instead: another sound takes the place of this one, in the loop too */
+#define synth synths[player.loop.hand]
+#define loaded all_loaded[player.loop.hand]
+#define tweak all_tweaks[player.loop.hand]
 
 /* what SAVE keeps, in the store of the platform: for each sound what was turned, and what is the same for all sounds */
 #define KEPT 120u
@@ -62,26 +69,26 @@ static void play(uint32_t key, uint32_t velocity)
 static void note(uint32_t key, uint32_t velocity)
 {
     if (velocity)
-        play_on(&player, &synth, (uint8_t)key, (uint8_t)velocity);
+        play_on(&player, synths, (uint8_t)key, (uint8_t)velocity);
     else
-        play_off(&player, &synth, (uint8_t)key);
+        play_off(&player, synths, (uint8_t)key);
 }
 static void silence(void)
 {
     uint32_t i;
     for (i = 0; i < MS_VOICES; i++) {
-        synth.v[i].env[0].stage = 0;
-        synth.v[i].held = 0;
+        voices.v[i].env[0].stage = 0;
+        voices.v[i].held = 0;
     }
     msfx_clear(&fx);
-    loop_stop(&player, &synth);
+    loop_stop(&player, synths);
     play_clear(&player);
 }
-static void load(int32_t n, int32_t of)
+static void load(int32_t n, int32_t of)      /* to where the keys play */
 {
     ms_patch *p = &loaded.p;
     const kept_sound *was = 0;
-    uint32_t i;
+    uint32_t i, hand = player.loop.hand, others = 0;
     *p = NONE;
     if (n < of) {
         ms_bank_load(bank, (uint32_t)n, TABLES, N_TABLES, &loaded);
@@ -91,18 +98,38 @@ static void load(int32_t n, int32_t of)
         tweak.by[i] = was ? was->by[i] : 0;
     tw_open(&tweak, &loaded);
     ms_init(&synth, p);
-    msfx_init(&fx, p->fx, p->n_fx);
-    tw_apply(&tweak, &loaded, &synth, &fx);
-    loop_let_go(&player.loop);               /* the loop itself goes on with the new sound */
-    if (player.was.mode)
-        player.sounding = 255;               /* an arpeggio goes on with the new sound */
-    else
-        play_clear(&player);
-    for (i = p->n_fx; i--;)
-        if (p->fx[i].type != MS_X_CHORUS)
-            fx_at[p->fx[i].type == MS_X_REVERB] = i;
-    for (i = 0; was && i < MS_MACRO + 2u; i++)
-        *(i < MS_MACRO ? &synth.macro[i] : &fx.mix[fx_at[i - MS_MACRO]]) = (float)(was->percent[i] < 100u ? was->percent[i] : 100u) * 0.01f;
+    for (i = 0; i < SOUNDS; i++)
+        others |= i != hand && loop_has(&player.loop, i);
+    if (!others || fx_of == hand) {
+        fx_of = (uint8_t)hand;
+        msfx_init(&fx, p->fx, p->n_fx);
+        for (i = p->n_fx; i--;)
+            if (p->fx[i].type != MS_X_CHORUS)
+                fx_at[p->fx[i].type == MS_X_REVERB] = i;
+        for (i = 0; was && i < 2u; i++)
+            fx.mix[fx_at[i]] = (float)(was->percent[MS_MACRO + i] < 100u ? was->percent[MS_MACRO + i] : 100u) * 0.01f;
+    }
+    tw_apply(&tweak, &loaded, &synth, fx_of == hand ? &fx : 0);
+    for (i = 0; was && i < MS_MACRO; i++)
+        synth.macro[i] = (float)(was->percent[i] < 100u ? was->percent[i] : 100u) * 0.01f;
+    sound_of[hand] = sound = n;
+    fresh = 1;
+}
+/* another sound for the keys. One that is in the loop is there already; the one they leave stays when the loop has notes of it, as long as there is room for one more */
+static void change(int32_t n)
+{
+    uint32_t i, to = player.loop.hand, there = 0;
+    for (i = 0; i < SOUNDS && !instead && !there; i++)
+        if (sound_of[i] == n && loop_has(&player.loop, i))
+            to = i, there = 1;
+    for (i = 0; i < SOUNDS && !instead && !there && loop_has(&player.loop, to); i++)
+        if (!loop_has(&player.loop, i))
+            to = i;
+    play_hand(&player, synths, to);
+    if (!there) {
+        load(n, nsounds);
+        return;
+    }
     sound = n;
     fresh = 1;
 }
@@ -115,7 +142,7 @@ static void midi_in(void)
         if (st == 0x90u || st == 0x80u)
             note(a, st == 0x90u ? b : 0);
         else if (st == 0xC0u && (int32_t)a < nsounds)
-            load(next = (int32_t)a, nsounds);
+            change(next = (int32_t)a);
         else if (st == 0xE0u)
             synth.bend = ((float)(int32_t)(b << 7 | a) - 8192.0f) * (2.0f / 8192.0f);
         else if (st == 0xD0u)
@@ -124,6 +151,8 @@ static void midi_in(void)
             synth.wheel = (float)b / 127.0f;
         else if (st == 0xB0u && (a == 94u || a == 91u))
             fx.mix[fx_at[a == 91u]] = (float)b / 127.0f;
+        else if (st == 0xB0u && a == 102u && b <= LOOP_CLEAR)
+            player.loop.ask = (uint8_t)b;
         else if (st == 0xB0u && a == 119u)
             asked = 1;
         else if (st == 0xB0u && (a == 120u || a == 123u))
@@ -131,29 +160,29 @@ static void midi_in(void)
     }
 }
 
-static void second(uint32_t n) { ms_voices(&synth, 1, n); }      /* the second core's voices */
+static void second(uint32_t n) { ms_voices(&voices, 1, n); }     /* the second core's voices */
 static void render(float *lr, uint32_t n)
 {
+    uint32_t i, more = 0;
     int on2;
-    ms_begin(&synth);
-    on2 = synth.part_of[1] && plat_cpu2_on() && plat_cpu2_run(second, n);
-    ms_voices(&synth, 0, n);
+    ms_begin(&voices);
+    for (i = 0; i < SOUNDS; i++)
+        more |= synths[i].part_of[1];
+    on2 = more && plat_cpu2_on() && plat_cpu2_run(second, n);
+    ms_voices(&voices, 0, n);
     if (!on2 || plat_cpu2_wait() != 0)
         second(n);                           /* one core, or the other one gave up: all of it here */
-    ms_end(&synth, lr, n);
+    ms_end(&voices, lr, n);
 }
 
-/* everything turned up can be more than the chip manages: then this sound has a voice less until it is chosen again, rather than gaps */
+/* everything turned up can be more than the chip manages: then there is a note less at once until a sound is chosen again, rather than gaps */
 static void shed(void)
 {
     static uint32_t wait;
     if (wait) {
         wait--;
-    } else if (plat_cpu_pct() > 92u && loaded.p.voices > (synth.layers > 1u ? 2u : 3u)) {
-        const ms_voice *v = ms_note(&synth, loaded.p.voices - 1u);
-        if (v->held)
-            ms_note_off(&synth, v->key);     /* while it still counts */
-        loaded.p.voices--;
+    } else if (plat_cpu_pct() > 92u) {
+        ms_shed(&voices);
         wait = 12;                           /* the load is an average over 16 blocks */
     }
 }
@@ -179,7 +208,8 @@ static void click(float *lr, uint32_t n)      /* the beats, until the loop is th
 
 void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 {
-    static float buf[2 * APP_BLOCK], gain;
+    static float gain;
+    float *const buf = voices.out1[0];       /* free once ms_end has read it, and it may write there */
     float loud = (float)master_q12 * (8388607.0f / 4096.0f);
     float top;
     uint32_t i;
@@ -196,19 +226,23 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         quiet = 0;
         silence();
     }
-    if (next != sound || reload) {
+    if (next != sound)
+        change(next);
+    if (reload) {
         reload = retune = 0;
-        load(next, nsounds);
+        load(sound, nsounds);
     }
     if (retune) {
         retune = 0;
-        tw_apply(&tweak, &loaded, &synth, &fx);
+        for (i = 0; i < SOUNDS; i++)
+            if (i == fx_of || i == player.loop.hand)
+                tw_apply(&all_tweaks[i], &all_loaded[i], &synths[i], i == fx_of ? &fx : 0);
     }
     for (; ring_out != ring_in; ring_out++)
         note(ring[ring_out % 32u] >> 8, ring[ring_out % 32u] & 0x7Fu);
     midi_in();
     shed();
-    play_tick(&player, &synth, n);           /* shortcut: an arpeggio's notes start on a block, up to 6 ms off; split the block if it is ever heard */
+    play_tick(&player, synths, n);           /* shortcut: an arpeggio's notes start on a block, up to 6 ms off; split the block if it is ever heard */
     if (player.last != 255) {
         last_note = player.last;
         player.last = 255;
@@ -291,10 +325,22 @@ static void bank_open(void)
     nsounds = (int32_t)n;
     to_range();
 }
+static void none(void)                       /* no sound anywhere, and no loop: it is made of sounds of the bank */
+{
+    uint32_t i;
+    player.loop.n = 0;
+    player.loop.state = LOOP_EMPTY;
+    play_clear(&player);
+    ms_open(&voices, synths, SOUNDS);
+    for (i = SOUNDS; i--;) {
+        player.loop.hand = (uint8_t)i;
+        load(0, 0);
+    }
+}
 static void bank_close(void)                 /* nothing may read the bank while the flash changes */
 {
     nsounds = 0;
-    load(0, 0);
+    none();
     shown_art = 0;
     last_note = 0;
 }
@@ -318,6 +364,7 @@ static void user_open(void)
 void app_init(void)
 {
     user_open();
+    none();
     bank_open();
     plat_cpu2_set(1);                        /* render() asks whether it runs */
 }
@@ -355,9 +402,10 @@ static void forget(uint32_t i)
 }
 static void save(void)
 {
-    uint32_t id = id_of(loaded.p.id), i;
+    uint32_t id = id_of(loaded.p.id), i, added = 0;
     kept_sound *k = kept(id);
     if (!k) {
+        added = 1;
         if (user.n == KEPT)                  /* full: the one not saved for longest goes */
             forget(0);
         k = &user.kept[user.n++];
@@ -366,7 +414,8 @@ static void save(void)
     for (i = 0; i < TW_N; i++)
         k->by[i] = tweak.by[i];
     for (i = 0; i < MS_MACRO + 2u; i++)
-        k->percent[i] = (uint8_t)percent(i < MS_MACRO ? synth.macro[i] : fx.mix[fx_at[i - MS_MACRO]]);
+        if (i < MS_MACRO || fx_of == player.loop.hand || added)      /* else its own, kept before */
+            k->percent[i] = (uint8_t)percent(i < MS_MACRO ? synth.macro[i] : fx.mix[fx_at[i - MS_MACRO]]);
     user.play = player.set;
     keep("SAVED");
 }
@@ -452,12 +501,14 @@ static void buttons(uint32_t btn, uint32_t now)
         ui.redraw = 1;
     }
 }
+static ms_tweak *turned(uint32_t i) { return i >= TW_TIME ? &all_tweaks[fx_of] : &tweak; }      /* the effects are one sound's for all */
 static void knob(uint32_t k, int32_t e)
 {
     ui.touched = plat_ms();
     if (ui.page >= PAGE_ENV && ui.page <= PAGE_FX) {
         k += (ui.page - PAGE_ENV) * 4u;
-        tweak.by[k] = tw_turned(&tweak, k, e);
+        ms_tweak *t = turned(k);
+        t->by[k] = tw_turned(t, k, e);
         retune = 1;
     } else if (ui.page == PAGE_ARP || ui.page == PAGE_GLO) {
         volatile uint8_t *set = (volatile uint8_t *)&player.set;
@@ -528,6 +579,7 @@ static void input(void)
     touch_poll();
     keys = touch_keys();
     buttons(btn, now);
+    instead = ui.page == PAGE_LOOP;
     if ((btn ^ ui.btn) >> B_SEL & 1u)
         ui.redraw = 1;
     for (k = 0; k < NKEYS; k++) {            /* key 0 is F3, MIDI 53 */
@@ -593,7 +645,7 @@ static char *put_tenths(char *d, float x)
 }
 static void put_value(char *d, uint32_t i)   /* of a setting of the sound, as it is now */
 {
-    float x = tw_value(&tweak, i);
+    float x = tw_value(turned(i), i);
     switch (tw_unit(i)) {
     case TW_SECONDS:
         if (x < 1.0f)
@@ -680,7 +732,7 @@ static void draw(uint32_t now)               /* four bars, in the order of the k
             v = (int32_t)percent(synth.macro[i]);
             put_int(t, v);
         } else if (page <= PAGE_FX) {
-            v = (int32_t)percent(tw_place(&tweak, first + i));
+            v = (int32_t)percent(tw_place(turned(first + i), first + i));
             put_value(t, first + i);
         } else {
             switch (first + i - 16u) {
@@ -796,7 +848,7 @@ static void rest(void)
 {
     uint32_t i, dark;
     for (i = 0; i < MS_VOICES; i++)
-        if (synth.v[i].env[0].stage)
+        if (voices.v[i].env[0].stage)
             ui.touched = plat_ms();
     dark = plat_ms() - ui.touched > DARK_AFTER;
     if (dark == ui.dark)
@@ -882,8 +934,10 @@ int app_file_busy(void) { return 0; }        /* a new bank stops the sound itsel
 #ifdef PLAT_HOST
 int app_expect(const char *what, int *got)
 {
+    uint32_t i;
     if (!strcmp(what, "sounding"))
-        *got = synth.v[0].env[0].stage != 0;
+        for (*got = 0, i = 0; i < MS_VOICES; i++)
+            *got |= voices.v[i].env[0].stage != 0;
     else if (!strcmp(what, "last"))
         *got = last_note;
     else if (!strcmp(what, "octave"))
@@ -917,13 +971,16 @@ int app_expect(const char *what, int *got)
     else if (!strcmp(what, "attack"))        /* ms */
         *got = (int)(loaded.p.env[0].attack * 1000.0f + 0.5f);
     else if (!strcmp(what, "turned")) {      /* settings that are not the sound's own */
-        uint32_t i;
         for (*got = 0, i = 0; i < TW_N; i++)
             *got += tweak.by[i] != 0;
     } else if (!strcmp(what, "voices")) {
-        uint32_t i;
-        for (*got = 0, i = 0; ms_note(&synth, i); i++)
-            *got += ms_note(&synth, i)->held != 0;
+        for (*got = 0, i = 0; i < MS_VOICES; i++)
+            *got += voices.v[i].held && !voices.v[i].layer;
+    } else if (!strcmp(what, "loop_sounds")) {
+        for (*got = 0, i = 0; i < SOUNDS; i++)
+            *got += loop_has(&player.loop, i);
+    } else if (!strcmp(what, "effects")) {   /* whose: a sound of the bank */
+        *got = sound_of[fx_of];
     } else
         return 0;
     return 1;

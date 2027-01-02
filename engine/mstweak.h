@@ -17,7 +17,7 @@ typedef struct {
 } ms_tweak;
 
 void tw_open(ms_tweak *t, ms_loaded *l);             /* after ms_bank_load, before ms_init and msfx_init: takes by[] as it is */
-void tw_apply(ms_tweak *t, ms_loaded *l, msynth *s, msfx *fx);          /* after by[] has changed; where the sound is rendered */
+void tw_apply(ms_tweak *t, ms_loaded *l, msynth *s, msfx *fx);          /* after by[] has changed; where the sound is rendered. fx: 0 when the effects are another sound's */
 float tw_value(const ms_tweak *t, uint32_t i);
 float tw_place(const ms_tweak *t, uint32_t i);       /* 0..1, from the least to the most */
 int tw_unit(uint32_t i);

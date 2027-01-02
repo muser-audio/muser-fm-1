@@ -1,5 +1,4 @@
 # the wavetables in the engine: a bank brings along any other its sounds need. After a change here: build, install, and send the bank again
 cloudbeer/saw-open
 cloudbeer/basic
-cloudbeer/vowels
 cloudbeer/warm-sine

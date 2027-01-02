@@ -3,6 +3,8 @@ cloudbeer/fractal-pad=4
 cloudbeer/prime-organ
 cloudbeer/wobble-bass
 cloudbeer/evolving-pad=3
+cloudbeer/choir-pad=4
+cloudbeer/growl-bass
 strike/grand-piano
 cloudbeer/bel-canto-woman
 cloudbeer/bel-canto-man

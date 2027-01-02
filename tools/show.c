@@ -15,6 +15,7 @@ int main(int n, char **arg)
     static uint32_t room[1 << 20], fb[ART_SIZE * ART_SIZE / 4];
     static uint8_t rgb[240 * 240 * 3];
     static msynth s;
+    static ms_room room_of_s;
     static msfx fx;
     static ms_loaded l;
     static ms_scene scene;
@@ -30,6 +31,7 @@ int main(int n, char **arg)
     ms_bank_load((uint8_t *)room, which, TABLES, N_TABLES, &l);
     if (!l.p.art || !art_ok(l.p.art, l.p.art_bytes))
         return fprintf(stderr, "show: %s has no picture\n", l.p.name), 2;
+    ms_open(&room_of_s, &s, 1);
     ms_init(&s, &l.p);
     msfx_init(&fx, l.p.fx, l.p.n_fx);
     art_open(&scene, l.p.art);
@@ -37,7 +39,7 @@ int main(int n, char **arg)
         in.knob[i] = l.p.macro[i];
     while (scanf("%lf %u %f", &at, &key, &velocity) == 3) {
         for (; now < at; now = (at_sample += 64) / 44100.0) {
-            ms_render(&s, buf, 64);
+            ms_render(&room_of_s, buf, 64);
             msfx_render(&fx, buf, 64);
             if (to)
                 fwrite(buf, 8, 64, to);

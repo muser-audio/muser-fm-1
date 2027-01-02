@@ -15,11 +15,13 @@
 
 static uint32_t room[1 << 17];
 static msynth s;
+static ms_room room_of_s;
 static msfx fx;
 
 static void play(const ms_patch *p, float *to)
 {
     memset(&s, 0, sizeof s);
+    ms_open(&room_of_s, &s, 1);
     ms_init(&s, p);
     msfx_init(&fx, p->fx, p->n_fx);
     for (int i = 0; i < 40; i++, to += 512) {
@@ -27,7 +29,7 @@ static void play(const ms_patch *p, float *to)
             ms_note_on(&s, (uint8_t)(40 + 2 * i), 0.8f);
         if (i == 25)
             ms_note_off(&s, 40);
-        ms_render(&s, to, 256);
+        ms_render(&room_of_s, to, 256);
         msfx_render(&fx, to, 256);
     }
 }
