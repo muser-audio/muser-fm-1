@@ -205,7 +205,8 @@ async function locked(work) {
   if (busy) return;
   busy = true;
   draw();
-  try { await work(); } catch (e) { console.error(e); say(e.code === "silent" ? "gone" : "failed", { why: e.message }); if (e.code === "silent") drop(); }
+  // one page at a time: two that read at once take each other's answers, and ask for ever
+  try { await navigator.locks.request("fm-1", work); } catch (e) { console.error(e); say(e.code === "silent" ? "gone" : "failed", { why: e.message }); if (e.code === "silent") drop(); }
   busy = false;
   progress(null);
   draw();
