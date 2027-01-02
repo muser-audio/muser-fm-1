@@ -281,7 +281,7 @@ kit/freepats/jaw-harp=5
 kit/freepats/world-percussion
 kit/freesound/chinese-luogu@-5=5
 kit/freesound/lion-dance
-kit/freesound/samba
+kit/freesound/samba@-1
 kit/karoryfer/big-rusty-drums@-8
 kit/karoryfer/bobobo@-6
 kit/karoryfer/body-percussion

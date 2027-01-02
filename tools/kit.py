@@ -14,9 +14,10 @@ from pathlib import Path
 import numpy as np
 
 KEEP = Path(__file__).resolve().parent.parent / "bank/kits"
-VERSION, SR, HOP, SIZE = 6, 48000, 240, 480
+VERSION, SR, HOP, SIZE = 7, 48000, 240, 480
 HITS = (0.3, 0.65, 1.0)
 ROOT2 = math.sqrt(0.5)
+LINE = 20.0
 
 
 def read(path):
@@ -42,6 +43,8 @@ def octaves(x):
 def fade(layers, floor):
     """[(energy that is left, all there was)] of the same band at each velocity -> t60 of a fast and a slow fade for all, [their levels] that make each"""
     times, tries = 0.02 * 2 ** (np.arange(0, 20) / 2), []
+    window = np.hanning(SIZE) ** 2               # a look takes 10 ms: what fades fast began louder than the first one says
+    seen_of = np.exp(-13.8155 * np.arange(SIZE) / SR / times[:, None]) @ window / window.sum()
     for left, given in layers:
         first = int(np.argmax(left))             # a gong that swells begins as loud as it gets
         y = left[first:]
@@ -51,7 +54,7 @@ def fade(layers, floor):
         y, most = np.maximum(y[:last], 1e-14), np.maximum(given[first: first + last], 1e-14)
         seen = y > 0.05 * most                   # where the modes leave something; elsewhere it says nothing
         seen = np.flatnonzero(seen if seen.mean() > 0.1 else y > 0)
-        full = np.exp(-13.8155 * np.arange(len(y)) * HOP / SR / times[:, None])
+        full = seen_of[:, None] * np.exp(-13.8155 * np.arange(len(y)) * HOP / SR / times[:, None])
         rows, found = (full / y)[:, seen], {}
         for i in range(len(times)):
             for j in range(i, len(times)):
@@ -69,7 +72,14 @@ def fade(layers, floor):
     if not tries:
         return None
     i, j = min(tries[0], key=lambda ij: sum(f[ij][0] for f in tries))
-    levels = iter([f[i, j][1:] for f in tries])
+    levels = []
+    for (left, _), f in zip([x for x in layers if x[0].max() > floor], tries):
+        p, q = f[i, j][1:]                       # the shape is fitted in dB, and noise is louder than its dB on average: as much energy as is left
+        t = np.arange(len(left) - int(np.argmax(left))) * HOP / SR
+        made = (p * p * seen_of[i] * np.exp(-13.8155 * t / times[i]) + q * q * seen_of[j] * np.exp(-13.8155 * t / times[j])).sum()
+        k = min(2.0, max(1.0, math.sqrt(left[int(np.argmax(left)):].sum() / max(made, 1e-20))))
+        levels.append((p * k, q * k))
+    levels = iter(levels)
     return times[i], times[j], [next(levels) if left.max() > floor else (0.0, 0.0) for left, _ in layers]
 
 
@@ -90,6 +100,14 @@ def modes(stroke, key):
     return partials, glide
 
 
+def stands_out(x, low, high, t60):
+    """how far a line between two pitches is above what is around it in the recording, dB: the peaks of plain noise come to 10 or 15"""
+    n = min(len(x), int(SR * min(0.5, max(0.08, 0.5 * t60))))
+    power = abs(np.fft.rfft(x[:n].mean(1) * np.hanning(2 * n)[n:], 1 << 16)) ** 2
+    at = lambda f: int(f * (1 << 16) / SR)
+    return 10 * math.log10(power[at(low * 0.995): at(high * 1.005) + 2].max() / (np.median(power[at(low * 0.84): at(high * 1.19) + 2]) + 1e-20) + 1e-9)
+
+
 def hits(strokes, sounds, key, most=36):
     """a piece at its velocities: [(modes, noise)], with the noise making up for the modes the engine has no room for"""
     base, rang = 440 * 2 ** ((key - 69) / 12), [modes(stroke, key) for stroke in strokes]
@@ -102,6 +120,11 @@ def hits(strokes, sounds, key, most=36):
                 rows.append(row := [q["ratio"], {}, 0.0])
             row[1][i] = q
             row[2] = max(row[2], q["amp"] ** 2 * q["t60"] / whole)
+    # a cymbal's hiss has peaks too: as partials they would chime. Lines are what stands out, or is most of it; the rest is noise
+    def line(ratio, i, q):
+        ends = ratio * base, ratio * base * 2 ** (rang[i][1][0] / 12)
+        return q["amp"] ** 2 / 2 * q["t60"] / 13.8155 > 0.5 * (sounds[i] ** 2).mean(1).sum() / SR or stands_out(sounds[i], min(ends), max(ends), q["t60"]) > LINE
+    rows = [r for r in rows if not 300 < r[0] * base < 20000 or any(line(r[0], i, q) for i, q in r[1].items())]
     rows.sort(key=lambda r: -r[2])
     rang = [([r[1][i] for r in rows[:most] if i in r[1]], glide) for i, (_, glide) in enumerate(rang)]
     layers, top = [], 0.0

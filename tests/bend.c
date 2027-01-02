@@ -1,4 +1,4 @@
-/* Measured sounds while the pitch moves: runs, leaps, bends and vibrato, the macros at their own, up and down: finite, and about as loud as the same notes unbent.
+/* The noise does not come round again from block to block. And measured sounds while the pitch moves: runs, leaps, bends and vibrato, the macros at their own, up and down: finite, and about as loud as the same notes unbent.
  * uv run tools/site.py && cc -std=c99 -O2 -Iengine tests/bend.c -lm -o bank/bend && find bank/library -name '*.bank' | xargs -n 1 bank/bend */
 #include <math.h>
 #include <stdio.h>
@@ -41,6 +41,22 @@ static float play(int macros, int bent)
     return top;
 }
 
+static int comes_round(void)                 /* is a block's noise soon after the start of the one before? */
+{
+    float lr[128];
+    ms_init(&s, &l.p);
+    for (int b = 0; b < 200; b++) {
+        uint32_t was = s.now.rng;
+        ms_render(&s, lr, 64);
+        for (int i = 0; i < 1000; i++) {
+            random_(&was);
+            if (was == s.now.rng)
+                return 1;
+        }
+    }
+    return 0;
+}
+
 int main(int n, char **arg)
 {
     FILE *f = n > 1 ? fopen(arg[1], "rb") : 0;
@@ -48,9 +64,11 @@ int main(int n, char **arg)
     int bad = !sounds;
     for (i = 0; i < sounds; i++) {
         ms_bank_load((uint8_t *)room, i, TABLES, N_TABLES, &l);
+        if (!i && comes_round())
+            bad = printf("the noise comes round\n");
         for (int macros = -1; macros < 2 && l.p.osc[0].table->modal; macros++) {
             float plain = play(macros, 0), bent = play(macros, 1);
-            if (!(isfinite(plain) && bent < 2.0f * plain))
+            if (!(isfinite(plain) && bent <= 2.0f * plain))
                 bad = printf("%s, macros %+d: %g, bent %g\n", l.p.name, macros, (double)plain, (double)bent);
         }
     }

@@ -948,6 +948,7 @@ void ms_voices(msynth *s, uint32_t part, uint32_t frames)
     if (!s->part_of[part] && !(s->p->throat && s->ring && part < s->layers))
         return;
     mine.rng ^= part * 0x5A5A5A5Au;                  /* not the same noise on both cores */
+    mine.rng += !mine.rng;                           /* 0 would stay 0 */
     for (at = 0; at < frames; at += chunk) {
         uint32_t n = frames - at < chunk ? frames - at : chunk;
         float *out[2] = {s->over[part][0] + over * at, s->over[part][1] + over * at};
@@ -981,7 +982,7 @@ void ms_end(msynth *s, float *lr, uint32_t frames)
     uint32_t i, j, f, c, channels = s->stereo ? 2 : 1;
     for (i = 0; i < frames; i += MS_CHUNK)
         move(s, &s->now, frames - i < MS_CHUNK ? frames - i : MS_CHUNK);
-    random_(&s->now.rng);
+    s->now.rng = s->now.rng * 1664525u + 1013904223u;            /* somewhere else: one step on, and the next block's noise is this one's again, a tone */
     for (c = 0; c < channels; c++) {
         float *h = s->hist[c], gain = s->p->gain;
         if (s->p->throat) {
