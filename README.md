@@ -19,6 +19,7 @@ The firmware is the engine; the sounds are a file beside it in the flash, replac
     uv run tests/compare.py ../muser-yinse cloudbeer/restless-bass       # the engine against muser
     cc -std=c99 -fsanitize=address,undefined -Iengine tests/bank.c engine/msart.c -o bank/test && bank/test bank/sounds.bank
     cc -std=c99 -fsanitize=address,undefined -Iengine tests/play.c engine/msart.c -o bank/play && bank/play bank/sounds.bank
+    cc -std=c99 -O2 -Iengine tests/bend.c -lm -o bank/bend && find bank/library -name '*.bank' | xargs -n 1 bank/bend      # after site.py: every measured sound, bent
 
 `tests/bank_sim.py` says how to run the firmware in the simulator (`firmware/tests/buttons.txt`: the buttons). The firmware needs Docker, JieLi's Linux toolchain (`third_party/fm1-base/tools/get_toolchain.sh`) and three files of the AC79 SDK
 (`third_party/fm1-base/bsp/tools/get_sdk.sh`). When gcr.io is out of reach, set `JIELI_DOCKER_IMAGE` to the same image on a mirror,

@@ -324,6 +324,22 @@ static void modal_tune(ms_modal *m, float pitch)
         m->partial[i].turn = 2.0f * sin_(clampf(hz, 0.0f, 0.45f * MS_RATE) * (0.5f / MS_RATE));
     }
 }
+static inline float modal_turn(float e) { return e < 1.976f ? e : 1.976f; }        /* bent past 2 the sine blows up; 1.976: just over 0.45 of the rate, as high as they are tuned */
+static inline void modal_even(ms_partial *q, float e, int times)     /* each change of pitch leaves the sine larger or smaller, near the top a lot: back to 1 */
+{
+    while (times--) {
+        float c = clampf(0.5f + 0.5f * (1.0f - 0.25f * e * e) / (q->x * q->x + q->y * q->y - e * q->x * q->y), 0.5f, 2.0f);
+        q->x *= c;
+        q->y *= c;
+    }
+}
+static void modal_retune(ms_modal *m, float pitch)   /* while it sounds */
+{
+    uint32_t i;
+    modal_tune(m, pitch);
+    for (i = 0; i < m->n; i++)
+        modal_even(&m->partial[i], m->partial[i].turn, 6);
+}
 static const modal_note *modal_nearest(const modal_head *h, uint32_t key)
 {
     const modal_note *note = (const void *)(h + 1), *best = note;
@@ -388,7 +404,9 @@ static void modal_start(msynth *s, ms_voice *v, const void *data, int running)
         start += 0.25f - clampf(hz * (0.5f / MS_RATE), 0.0f, 0.225f);
         q->x = sin_(start - (float)(int32_t)start);
     }
-    modal_tune(m, v->pitch);
+    modal_tune(m, (float)v->key);
+    if (v->pitch != (float)v->key)                   /* it glides there */
+        modal_retune(m, v->pitch);
     m->bands = 0;
     for (i = 0; i < best->bands; i++) {
         float *b = m->band[band[i].band], unit = BAND[band[i].band][3] * knock;
@@ -410,10 +428,12 @@ static int modal_render(ms_modal *m, float pitch, const float noise[MS_BANDS][MS
     pitch += m->drop;
     m->drop *= m->drop_fade;
     if (absf(pitch - m->pitch) > 0.5f)
-        modal_tune(m, pitch);
+        modal_retune(m, pitch);
     bend = exp2_((pitch - m->pitch) * (1.0f / 12.0f));           /* a vibrato: near enough, and no sine for each partial */
     for (i = turn; i < m->n; i += MODAL_STEP / MS_CHUNK) {
         ms_partial *q = &m->partial[i];
+        if (bend != 1.0f)
+            modal_even(q, modal_turn(q->turn * bend), 1);
         q->slow *= q->slow_fade;
         q->fast *= q->fast_fade;
         q->bx -= q->bturn * q->by;
@@ -424,8 +444,8 @@ static int modal_render(ms_modal *m, float pitch, const float noise[MS_BANDS][MS
     }
     for (i = 0; i + 1u < m->n; i += 2) {             /* two at a time: the chip's sums have to wait for each other less */
         ms_partial *q = &m->partial[i], *o = q + 1;
-        float x = q->x, y = q->y, e = q->turn * bend, gl = (q->gain += q->step) * q->left, gr = q->gain * q->right;
-        float x2 = o->x, y2 = o->y, e2 = o->turn * bend, gl2 = (o->gain += o->step) * o->left, gr2 = o->gain * o->right;
+        float x = q->x, y = q->y, e = modal_turn(q->turn * bend), gl = (q->gain += q->step) * q->left, gr = q->gain * q->right;
+        float x2 = o->x, y2 = o->y, e2 = modal_turn(o->turn * bend), gl2 = (o->gain += o->step) * o->left, gr2 = o->gain * o->right;
         for (j = 0; j < n; j++) {
             l[j] += y * gl + y2 * gl2;
             r[j] += y * gr + y2 * gr2;
@@ -439,7 +459,7 @@ static int modal_render(ms_modal *m, float pitch, const float noise[MS_BANDS][MS
     }
     if (i < m->n) {
         ms_partial *q = &m->partial[i];
-        float x = q->x, y = q->y, e = q->turn * bend, gl = (q->gain += q->step) * q->left, gr = q->gain * q->right;
+        float x = q->x, y = q->y, e = modal_turn(q->turn * bend), gl = (q->gain += q->step) * q->left, gr = q->gain * q->right;
         for (j = 0; j < n; j++) {
             l[j] += y * gl;
             r[j] += y * gr;

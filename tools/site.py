@@ -165,6 +165,8 @@ def main():
 
     def clip(bank, i, played, to):
         x = np.frombuffer(run(TMP / "preview", bank, i, input=notes(played), stdout=subprocess.PIPE).stdout, "<f4").reshape(-1, 2)
+        if not 1e-3 < abs(x).max() < np.inf:         # (not a number: false too)
+            sys.exit(f"site: {to.name}: silent or broken")
         fade = np.minimum(1, np.arange(len(x))[::-1] / 13230)[:, None]
         x = x * fade * 0.7 / max(abs(x).max(), 1e-3)
         run("ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", 44100, "-ac", 2, "-i", "-", "-c:a", "libopus", "-b:a", "64k", to, input=x.astype("<f4").tobytes())
