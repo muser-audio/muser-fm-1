@@ -31,7 +31,7 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 24px; pa
 .bar { flex-wrap: wrap; padding: 8px 0 12px; }
 h2 { font-size: 20px; } h3 { font-size: 16px; flex: 1; }
 #shelf-h { display: flex; gap: 4px; } #shelf-h button { font-size: 20px; padding: 3px 14px; background: none; } #shelf-h button[aria-pressed=true] { background: var(--ink); color: var(--orange); }
-#kinds { display: flex; flex-wrap: wrap; gap: 4px; flex: 1; }
+#kinds { display: flex; flex-wrap: wrap; gap: 4px; order: 1; flex-basis: 100%; }
 #kinds button { padding: 3px 11px; border-radius: 99px; background: none; }
 #kinds button[aria-pressed=true] { background: var(--ink); color: var(--orange); }
 #find { margin-left: auto; font: inherit; border: 2px solid var(--ink); border-radius: 6px; background: var(--paper); padding: 6px 10px; width: 170px; }
@@ -114,5 +114,5 @@ dialog::backdrop { background: rgb(23 19 15 / .6); } dialog p { margin-top: 10px
 #keylist th, #keylist td { text-align: left; vertical-align: top; padding: 5px 10px 5px 0; border-top: 1px solid rgb(23 19 15 / .18); }
 #keylist th { font: 700 14px/1.45 var(--display); width: 36%; } #keylist .pages th { width: 14%; } #keylist .pages tr:first-child td { font: 700 14px/1.45 var(--display); }
 dialog button[value=go] { background: var(--orange); }
-@media (max-width: 860px) { #keylist { columns: 1; } #keys form { padding: 16px; } main { grid-template-columns: minmax(0, 1fr); padding: 0 14px; } #machine { position: static; max-height: none; order: -1; } #slots { max-height: 300px; } header { flex-wrap: wrap; padding: 8px 14px 4px; gap: 2px 10px; } h1 { font-size: 26px; } h1 img { width: 34px; height: 34px; } #lang { margin-left: auto; } nav { order: 3; flex-basis: 100%; margin: 0; } nav a { padding: 5px 9px; } #lead { padding: 12px 14px 4px; } footer { padding: 24px 14px; } #kinds { order: 3; flex-basis: 100%; } #find { flex: 1; } #library { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; } }
+@media (max-width: 860px) { #keylist { columns: 1; } #keys form { padding: 16px; } main { grid-template-columns: minmax(0, 1fr); padding: 0 14px; } #machine { position: static; max-height: none; order: -1; } #slots { max-height: 300px; } header { flex-wrap: wrap; padding: 8px 14px 4px; gap: 2px 10px; } h1 { font-size: 26px; } h1 img { width: 34px; height: 34px; } #lang { margin-left: auto; } nav { order: 3; flex-basis: 100%; margin: 0; } nav a { padding: 5px 9px; } #lead { padding: 12px 14px 4px; } footer { padding: 24px 14px; } #find { flex: 1; } #library { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } .head { animation: none; } }

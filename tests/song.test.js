@@ -1,5 +1,6 @@
 // A loop kept in the simulator as the page reads it, and its MIDI file. tests/song_sim.py makes it; bun test ./tests/song.test.js
 import { expect, test } from "bun:test";
+import { measure } from "../web/bank.js";
 import { idOf, parseSong, toMidi } from "../web/song.js";
 
 const bytes = new Uint8Array(await Bun.file(`${import.meta.dir}/../bank/loop.song`).arrayBuffer());
@@ -50,13 +51,16 @@ test("the same key again, and over the end: each note ends before the next", () 
   expect(t.events).toEqual([[0, 0x90, 60, 90], [96, 0x80, 60, 0], [96, 0x90, 60, 90], [106, 0x80, 60, 0], [360, 0x90, 60, 90], [384, 0x80, 60, 0]]);
 });
 test("the page's loops: each one plays, with sounds of the library, and leaves the lead to the player", async () => {
-  const lib = await Bun.file(`${import.meta.dir}/../site/library.json`).json(), known = new Set(lib.sounds.map((s) => s.id));
+  const lib = await Bun.file(`${import.meta.dir}/../site/library.json`).json(), known = new Set(lib.sounds.map((s) => s.id)), page = await Bun.file(`${import.meta.dir}/../web/main.js`).text();
   expect(lib.loops.length).toBeGreaterThan(0);
   expect(lib.loops[0].sounds.every((id) => !id || ids.includes(id))).toBe(true);      // the firmware has this one: the starter set must play it
   for (const l of lib.loops) {
     const song = parseSong(Uint8Array.fromBase64(l.song));
     expect(song, l.id).not.toBe(null);
+    expect(page, l.id).toContain(`${l.beat}: "`);              // the filter has it
     expect(l.sounds.filter((id) => id && !known.has(id)), l.id).toEqual([]);
+    const its = l.sounds.filter(Boolean).map((id) => lib.sounds.find((s) => s.id === id)).map((s) => ({ size: s.bytes, tables: s.tables }));
+    expect(measure(its, new Map(Object.entries(lib.tables).map(([id, x]) => [+id, x.bytes])), new Set(lib.engine.tables)).bytes, l.id).toBeLessThan(lib.engine.room);
     expect(song.sounds.find((s) => s.id === idOf(l.sounds[3]))?.notes.length ?? 0, l.id).toBe(0);
   }
 });

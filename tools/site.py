@@ -204,7 +204,7 @@ def main():
         ids, data = loops.song(one)
         (TMP / f"{one[0]}.song").write_bytes(data)
         turns.append([TMP / "loop", TMP / f"{one[0]}.song", *(x for i in ids for x in (where[i] if i else ("-", 0)))])
-        songs.append({"id": one[0], "name": one[1], "zh": one[2], "style": one[3], "sounds": ids, "song": base64.b64encode(data).decode()})
+        songs.append({"id": one[0], "name": one[1], "zh": one[2], "beat": one[3], "style": one[4], "sounds": ids, "song": base64.b64encode(data).decode()})
 
     def turn(command):                               # a loop once round, as it goes on
         x = np.frombuffer(run(*command, stdout=subprocess.PIPE).stdout, "<f4")

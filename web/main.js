@@ -17,7 +17,7 @@ const TEXT = {
     fetching: "正在下载…", verify: "FM-1 正在检查安装包…", loading: "正在切换到更新模式…", write: "正在写入引擎，别拔线、别关机…", reboot: "FM-1 正在重启…", installed: "引擎装好了。", failed: "出错了：{why}", retry: "中途停止了。重新插线，再点一次安装引擎，会接着装完。",
     confirmH: "安装 muser 引擎", confirm1: "它会替换 FM-1 现在的固件。原来固件里保存的音色和工程可能会丢失，需要的话请先用那个固件自己的工具备份。", confirm2: "安装大约需要一分钟。完成前不要拔线、关机或关闭页面。", cancel: "取消",
     risk: "这是第三方固件，与 M-VAVE 无关，风险自负。只适用于 FM-1。", stock: "恢复官方固件", again: "重新安装引擎", buttons: "按键说明", credit: "源代码和许可证", unknown: "不在音色库里", sets: "组合", inside: "FM-1 里的", setname: "给现在这组起个名字", setsave: "存为组合", setover: "覆盖", setdel: "删除组合", sure: "删除组合“{name}”？里面的音色不会从音色库或 FM-1 里消失。", edited: "已连接，里面有 {n} 个音色。你上次没同步的改动还留着；想看机器里现在的，点“FM-1 里的”。",
-    songs: "循环", songsread: "重新读取", songhint: "在 FM-1 上按住 SEQ，点前 8 个白键之一就播放；按住那个键约 1 秒，把你录的循环存进去。", findloop: "找循环", builtin: "自带", queued: "待同步", yours: "主音：{name}", lacks: "缺 {names}", fetch: "补上", places: "FM-1 只有 8 个位置，空位还有 {free} 个。请先删掉几条循环", loopsto: "写入 {n} 条循环", sentloops: "完成。按住 SEQ，点第 {n} 个白键就播放新循环。", bars: "{n} 小节 · {tempo} BPM", midi: "下载 MIDI", songdel: "删除循环", surely: "从 FM-1 里删除循环 {n}？删掉就找不回来了。", lost: "未知音色", close: "关闭" },
+    songs: "循环", songsread: "重新读取", songhint: "在 FM-1 上按住 SEQ，点前 8 个白键之一就播放；按住那个键约 1 秒，把你录的循环存进去。", findloop: "找循环", four: "四踩舞曲", breaks: "碎拍", hiphop: "嘻哈", pop: "流行 · 摇滚 · 爵士", latin: "拉丁 · 雷鬼 · 非洲", world: "民族", slow: "氛围", builtin: "自带", queued: "待同步", yours: "主音：{name}", lacks: "缺 {names}", fetch: "补上", places: "FM-1 只有 8 个位置，空位还有 {free} 个。请先删掉几条循环", loopsto: "写入 {n} 条循环", sentloops: "完成。按住 SEQ，点第 {n} 个白键就播放新循环。", bars: "{n} 小节 · {tempo} BPM", midi: "下载 MIDI", songdel: "删除循环", surely: "从 FM-1 里删除循环 {n}？删掉就找不回来了。", lost: "未知音色", close: "关闭" },
   en: { lead: "Put the engine in first, then plug in sounds and loops. A loop brings the instruments it needs and leaves the lead to you.", other: "中文", shelf: "Sounds", machine: "Your FM-1", connect: "Connect FM-1", install: "Install engine",
     find: "Find a sound", all: "All", pad: "Pads", bass: "Basses", lead_: "Leads", keys: "Keys", pluck: "Plucks", bell: "Bells", bow: "Bowed", wind: "Winds", voice: "Voices", drum: "Drums", fx: "Effects", more: "{n} more",
     put: "Plug in", out: "Take out", listen: "Listen", stop: "Stop", up: "Move up", down: "Move down", starter: "Starter set", clear: "Take all out",
@@ -29,7 +29,7 @@ const TEXT = {
     fetching: "Downloading…", verify: "The FM-1 checks the package…", loading: "Switching to update mode…", write: "Writing the engine. Don't unplug it or switch it off…", reboot: "The FM-1 restarts…", installed: "The engine is installed.", failed: "That went wrong: {why}", retry: "It stopped halfway. Replug the cable and press Install engine again: it goes on from there.",
     confirmH: "Install the muser engine", confirm1: "It replaces the firmware in the FM-1. Sounds and projects saved by that firmware may be lost: back them up with its own tools first if you need them.", confirm2: "It takes about a minute. Until it is done, don't unplug the FM-1, switch it off or close the page.", cancel: "Cancel",
     risk: "Community firmware, not by M-VAVE, at your own risk. Only for the FM-1.", stock: "Back to the official firmware", again: "Install the engine again", buttons: "What the buttons do", credit: "Source and licences", unknown: "not in the library", sets: "Sets", inside: "In the FM-1", setname: "Name this set", setsave: "Save as a set", setover: "Replace", setdel: "Delete the set", sure: "Delete the set “{name}”? Its sounds stay in the library and in the FM-1.", edited: "Connected, with {n} sounds in it. What you changed and did not sync is still here; for what is in it now, choose “In the FM-1”.",
-    songs: "Loops", songsread: "Read again", songhint: "On the FM-1 hold SEQ and tap one of the first 8 white keys to play a loop; hold that key for about a second to keep the one you recorded.", findloop: "Find a loop", builtin: "comes with it", queued: "not synced", yours: "For the lead: {name}", lacks: "needs {names}", fetch: "Plug in", places: "The FM-1 has 8 places and {free} are free: delete some loops first", loopsto: "{n} loops to write", sentloops: "Done. Hold SEQ and tap white key {n} to play what is new.", bars: "{n}-bar loop · {tempo} BPM", midi: "Download MIDI", songdel: "Delete the loop", surely: "Delete loop {n} from the FM-1? There is no way back.", lost: "unknown sound", close: "Close" },
+    songs: "Loops", songsread: "Read again", songhint: "On the FM-1 hold SEQ and tap one of the first 8 white keys to play a loop; hold that key for about a second to keep the one you recorded.", findloop: "Find a loop", four: "Four on the floor", breaks: "Breakbeat", hiphop: "Hip-hop", pop: "Pop, rock, jazz", latin: "Latin, reggae, afro", world: "World", slow: "Ambient", builtin: "comes with it", queued: "not synced", yours: "For the lead: {name}", lacks: "needs {names}", fetch: "Plug in", places: "The FM-1 has 8 places and {free} are free: delete some loops first", loopsto: "{n} loops to write", sentloops: "Done. Hold SEQ and tap white key {n} to play what is new.", bars: "{n}-bar loop · {tempo} BPM", midi: "Download MIDI", songdel: "Delete the loop", surely: "Delete loop {n} from the FM-1? There is no way back.", lost: "unknown sound", close: "Close" },
 
 };
 // what the buttons do (firmware/app.c): [heading, [[buttons, what]]]
@@ -37,20 +37,20 @@ const KEYS = {
   zh: [
     ["弹奏", [["PRESET", "换音色"], ["K1–K4", "调音色的四个参数，名字看屏幕"], ["ALGO / SELECT", "延迟 / 混响"], ["OCT− / OCT+", "降 / 升八度，灯亮表示不在原位"], ["鼓组", "多数鼓组：底鼓是第 5 个白键，军鼓第 6 个白键，闭镲、开镲是第 6、第 8 个黑键"]]],
     ["录循环", [["REC", "开始，弹第一个音才开始录；再按一次录完并循环播放。播放时按，叠录一层；再按停止叠录"], ["按住 REC 1 秒", "撤销最近录的一层"], ["PLAY", "停止 / 从头播放"], ["按住 PLAY 1 秒", "清空循环"], ["换音色再录", "成为新的一轨，最多同时用 4 个音色"], ["SEQ", "循环设置；打开时转 PRESET，只换当前这一轨的音色"]]],
-    ["存循环", [["按住 SEQ", "看 8 个存储位置"], ["按住 SEQ + 按住白键 1 秒", "存到前 8 个白键之一，会覆盖原来的"], ["按住 SEQ + 点一下白键", "打开并播放，当前没存的循环会被替换"]]],
+    ["换循环 / 存循环", [["按住 SEQ + 点一下白键", "换循环：前 8 个白键各是一条，点了马上播放；当前没存的会被替换"], ["按住 SEQ + 按住白键 1 秒", "存循环：把当前的存到这个白键，会覆盖原来的"], ["按住 SEQ", "看 8 个位置里有什么"]]],
     ["设置页（再按一次或按 HOME 返回）", [["", "K1", "K2", "K3", "K4"], ["ENV", "起音", "衰减", "保持", "释放"], ["EDIT", "滤波", "共振", "过载", "音量"], ["LFO", "颤音", "颤音速度", "哇音", "哇音速度"], ["FX", "延迟时间", "重复", "混响长度", "合唱"], ["ARP", "琶音方式", "速率", "八度", "保持"], ["GLO", "调", "音阶", "速度", "和弦"], ["SEQ", "速度", "对齐", "节拍声", "循环音量"]]],
     ["其他", [["SAVE", "保存当前音色的旋钮设置；按住 1 秒恢复原样"], ["按住 ARP", "开 / 关琶音"], ["按住 SEL + 点一下白键", "选收藏的音色，共 16 个"], ["按住 SEL + 按住白键 1 秒", "把当前音色收藏到这个键"], ["HOME", "回到画面，再按看参数；按住 1 秒立即静音"]]],
   ],
   en: [
     ["Playing", [["PRESET", "another sound"], ["K1–K4", "the sound's four macros, named on the screen"], ["ALGO / SELECT", "delay / reverb"], ["OCT− / OCT+", "an octave down / up; lit when the keys are moved"], ["Drum kits", "most of them: kick on the 5th white key, snare on the 6th; closed and open hat on the 6th and 8th black key"]]],
     ["Recording a loop", [["REC", "ready: the first note starts it. Again: it ends and plays round. While it plays: record a layer over it, and again to stop"], ["Hold REC 1 s", "take the last layer back"], ["PLAY", "stop / play from the start"], ["Hold PLAY 1 s", "clear the loop"], ["Another sound, then REC", "a new track; up to 4 sounds at once"], ["SEQ", "loop settings; while open, PRESET changes only this track's sound"]]],
-    ["Keeping loops", [["Hold SEQ", "see the 8 places"], ["Hold SEQ + hold a white key 1 s", "keep it on one of the first 8 white keys, over what was there"], ["Hold SEQ + tap a white key", "open it and play; a loop you have not kept is replaced"]]],
+    ["Changing and keeping loops", [["Hold SEQ + tap a white key", "change the loop: each of the first 8 white keys has one, and it plays at once; a loop you have not kept is replaced"], ["Hold SEQ + hold a white key 1 s", "keep the loop on this key, over what was there"], ["Hold SEQ", "see what is in the 8 places"]]],
     ["Pages (the same button or HOME goes back)", [["", "K1", "K2", "K3", "K4"], ["ENV", "attack", "decay", "sustain", "release"], ["EDIT", "cutoff", "resonance", "drive", "level"], ["LFO", "vibrato", "its speed", "wobble", "its speed"], ["FX", "delay time", "repeats", "reverb time", "chorus"], ["ARP", "mode", "rate", "octaves", "hold"], ["GLO", "key", "scale", "tempo", "chord"], ["SEQ", "tempo", "grid", "click", "loop volume"]]],
     ["More", [["SAVE", "keep this sound's settings; hold 1 s: as it was made"], ["Hold ARP", "arpeggiator on / off"], ["Hold SEL + tap a white key", "pick one of 16 favourites"], ["Hold SEL + hold a white key 1 s", "keep this sound there"], ["HOME", "back to the picture, again for the macros; hold 1 s: silence"]]],
   ],
 };
 const IS_OTA = (id) => /^ota-/i.test(id.model);           // an FM-1 in update mode
-const KINDS = ["keys", "pluck", "bow", "wind", "voice", "bell", "drum", "lead", "pad", "bass", "fx"], PAGE = 60;
+const KINDS = ["keys", "pluck", "bow", "wind", "voice", "bell", "drum", "lead", "pad", "bass", "fx"], BEATS = ["four", "breaks", "hiphop", "pop", "latin", "world", "slow"], PAGE = 60;
 const $ = (id) => document.getElementById(id);
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* not kept, then */ } } };
 let lang = store.get("lang") || (navigator.language.startsWith("zh") ? "zh" : "en");
@@ -61,7 +61,7 @@ const el = (tag, props = {}, ...children) => { const e = Object.assign(document.
 let lib, own, sizes, byId;
 let wanted = [];                 // { id, name, size, tables, kind, bytes? }: bytes only for one the library does not have
 let device = null;               // { midi, companion, output, name, bank, sounds, tables }: an FM-1 with our engine
-let access = null, busy = false, said = ["idle"], kind = "all", shown = PAGE, tab = "sounds";
+let access = null, busy = false, said = ["idle"], kind = "all", beat = "all", shown = PAGE, tab = "sounds";
 let queued = [];                 // the loops to be written at the next sync, by id
 
 /* ---- what is said ---- */
@@ -159,25 +159,23 @@ const lack = (list) => [...new Set(list)].filter((id) => byId.has(id) && !wanted
 function drawLibrary() {
   const loops = tab === "loops";
   for (const [id, on] of [["tabsounds", !loops], ["tabloops", loops]]) $(id).setAttribute("aria-pressed", on);
-  $("kinds").hidden = loops;
+  $("kinds").replaceChildren(...["all", ...(loops ? BEATS : KINDS)].map((k) => {
+    const b = el("button", { type: "button", textContent: t(k === "lead" ? "lead_" : k), onclick: () => { if (loops) beat = k; else kind = k; shown = PAGE; drawLibrary(); } });
+    b.setAttribute("aria-pressed", k === (loops ? beat : kind));
+    return b;
+  }));
   $("find").placeholder = t(loops ? "findloop" : "find");
   $("find").setAttribute("aria-label", $("find").placeholder);
+  const words = $("find").value.trim().toLowerCase();
   if (loops) {
-    const words = $("find").value.trim().toLowerCase();
-    $("library").replaceChildren(...lib.loops.filter((l) => [l.name, l.zh, l.style, ...l.sounds.map((id) => id && `${byId.get(id).name} ${byId.get(id).zh}`)].join(" ").toLowerCase().includes(words)).map(loopCard));
+    $("library").replaceChildren(...lib.loops.filter((l) => (beat === "all" || l.beat === beat) && [l.name, l.zh, l.style, ...l.sounds.map((id) => id && `${byId.get(id).name} ${byId.get(id).zh}`)].join(" ").toLowerCase().includes(words)).map(loopCard));
     $("more").hidden = true;
     return;
   }
-  const words = $("find").value.trim().toLowerCase();
   const found = lib.sounds.filter((s) => (kind === "all" || s.kind === kind) && `${s.name} ${s.zh} ${s.id} ${s.about}`.toLowerCase().includes(words));
   $("library").replaceChildren(...found.slice(0, shown).map(cartridge));
   $("more").hidden = found.length <= shown;
   $("more").textContent = t("more", { n: found.length - shown });
-  $("kinds").replaceChildren(...["all", ...KINDS].map((k) => {
-    const b = el("button", { type: "button", textContent: t(k === "lead" ? "lead_" : k), onclick: () => { kind = k; shown = PAGE; drawLibrary(); } });
-    b.setAttribute("aria-pressed", k === kind);
-    return b;
-  }));
 }
 let dragged = null;
 function slot(s, i) {
