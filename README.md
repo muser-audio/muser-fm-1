@@ -84,7 +84,10 @@ more with delay and reverb on (`uv run tests/load.py 6`).
 ## On the FM-1
 
 PRESET picks the sound (so does a MIDI program change), K1..K4 turn its macros, ALGO its delay and SELECT its reverb (every sound
-has both, at 0 if it does not ask for them), OCT- / OCT+ move the keys, MASTER is the volume.
+has both, at 0 if it does not ask for them), OCT- / OCT+ move the keys (the one they are moved by stays lit), MASTER is the volume.
+
+A drum kit begins two octaves down, where most have (from the left, as in General MIDI) the kick on the 5th white key, the snare on the 6th, and the closed
+and open hat on the 6th and 8th black key; one without a kick and a snare there begins where most of its drums are.
 
 These buttons open a page, where K1..K4 are what the screen says; the same button or HOME goes back to the picture:
 

@@ -445,6 +445,8 @@ static void lights(uint32_t btn, uint32_t keys)
         btn |= 1u << PAGE[ui.page];
     if (player.set.mode)
         btn |= 1u << B_ARP;
+    if (ui.octave)
+        btn |= 1u << (ui.octave > 0 ? B_OCTUP : B_OCTDN);
     for (k = 0; k < NKEYS; k++)
         if (btn >> B_SEL & 1u ? white(k) >= 0 && favourite((uint32_t)white(k)) >= 0
                               : player.set.scale && PLAY_SCALE[player.set.scale] >> ((uint32_t)(65 + (int32_t)k + 12 * ui.octave - player.set.key) % 12u) & 1u)

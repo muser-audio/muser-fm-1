@@ -343,14 +343,17 @@ def convert(root, sound, tables):
     elif not sound.endswith(".yinse.json"):
         die(f"{sound!r}: write it as owner/name (a synth), family/name or family/owner/name, or the path of a .yinse.json")
     name = file.name.removesuffix(".yinse.json")
-    doc, measured = json.loads(file.read_text()), None
+    doc, measured, pieces = json.loads(file.read_text()), None, []
     if doc.get("format") in ("muser-yinse-modal", "muser-yinse-held"):
         measured = held.table(doc) if doc["format"] == "muser-yinse-held" else doc
     elif doc.get("format") in ("muser-yinse-kit", "muser-yinse-drum"):
+        pieces = [p.get("keys") or [p["key"]] for p in doc["pieces"]]
         measured = kit.table(file, root)
         doc = {"format": "muser-yinse-modal", "zh": doc.get("zh", ""), **measured}
     if measured:
         doc = modal_sound(name, {**doc, "level_db": doc.get("level_db", 0.0) + float(more or 0)})
+        if pieces:
+            doc["range"] = kit.keys(pieces)
     elif more:
         die(f"{sound}@{more}: a level of its own is for measured instruments")
     aux, send = doc.pop("aux", None) or [], 0.0

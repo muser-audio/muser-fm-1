@@ -144,6 +144,14 @@ def hits(strokes, sounds, key, most=36):
     return [(partials, noise, glide) for (partials, glide), noise in zip(rang, bands)]
 
 
+def keys(pieces):
+    """the 27 keys the FM-1 begins on (F3 and up, or octaves from there): the kick and the snare, else as many pieces as they reach"""
+    spans = [(53 + 12 * o, 79 + 12 * o) for o in (-2, -1, 0, -3, 1, 2)]
+    if {36, 38} <= {k for own in pieces for k in own}:
+        return list(spans[0])
+    return list(max(spans, key=lambda s: sum(any(s[0] <= k <= s[1] for k in own) for own in pieces)))
+
+
 def table(file, root):
     doc = json.loads(file.read_text())
     kept = KEEP / f"{file.parent.parent.name}.{file.stem}.{VERSION}.json"
