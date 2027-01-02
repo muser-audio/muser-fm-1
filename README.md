@@ -21,7 +21,7 @@ The firmware is the engine; the sounds are a file beside it in the flash, replac
     cc -std=c99 -fsanitize=address,undefined -Iengine tests/play.c engine/msart.c -o bank/play && bank/play bank/sounds.bank
     cc -std=c99 -O2 -Iengine tests/bend.c -lm -o bank/bend && find bank/library -name '*.bank' | xargs -n 1 bank/bend      # after site.py: every measured sound, bent
 
-`tests/bank_sim.py` says how to run the firmware in the simulator (`firmware/tests/buttons.txt`: the buttons). The firmware needs Docker, JieLi's Linux toolchain (`third_party/fm1-base/tools/get_toolchain.sh`) and three files of the AC79 SDK
+`tests/bank_sim.py` says how to run the firmware in the simulator (`firmware/tests/buttons.txt`: the buttons, `loop.txt`: the loop). The firmware needs Docker, JieLi's Linux toolchain (`third_party/fm1-base/tools/get_toolchain.sh`) and three files of the AC79 SDK
 (`third_party/fm1-base/bsp/tools/get_sdk.sh`). When gcr.io is out of reach, set `JIELI_DOCKER_IMAGE` to the same image on a mirror,
 by the digest in fm1-base's `tools/toolchain.lock`.
 
@@ -99,12 +99,20 @@ These buttons open a page, where K1..K4 are what the screen says; the same butto
 | FX | delay time | repeats | reverb time | chorus |
 | ARP | mode | rate | octaves | hold (also without the arpeggiator) |
 | GLO | key | scale | tempo | chord |
+| SEQ | tempo | grid of the loop | click | |
 
 - ARP held turns the arpeggiator on and off
 - SAVE keeps the sound as it is turned now (120 sounds at most), and the ARP and GLO pages, over power-off; held for a second, the sound is as it was made
 - SEL held shows 16 favourites: a white key picks one; held, it keeps the sound that is playing there
 - HOME shows the four macros and the load; held, silence
-- PLAY, REC and SEQ do nothing yet
+
+REC and PLAY make a loop of what you play, up to 16 bars of four beats and 256 notes:
+
+- REC, and the click gives the tempo; the first note begins the loop. REC again ends it, at the nearest whole bar, and it plays
+- REC while it plays records over it, and REC again stops recording; each time is a layer. REC held takes the last layer back
+- PLAY stops and starts it; held for a second, the loop is gone
+- The grid (SEQ, K2) moves the notes to the nearest 1/16, or what you choose, when they play: what you played is kept, so it can be changed later
+- It keeps notes, not audio: it follows the tempo, and PRESET plays it with another sound. It shares the 6 notes with the keys, and is lost at power-off
 
 After a minute with nothing touched and nothing heard the screen goes dark. Any key, knob, button or MIDI note wakes it, and does what it always does.
 
@@ -117,7 +125,7 @@ CC 118 (audio blocks that came too late since power-on) and CC 117 (how deep the
 
 ## Where things are
 
-The app has room for 568 KB, 4 of them free: the engine, and the 4 wavetables most sounds use (`firmware/tables.txt`). The bank has 276 KB of its
+The app has room for 568 KB, 1 of them free: the engine, and the 4 wavetables most sounds use (`firmware/tables.txt`). The bank has 276 KB of its
 own (flash 0x97000 to 0xDC000): the sounds, mostly 1 to 4 KB each with their pictures (a sung choir 13), the partials of measured ones, and any other wavetable they need, 31 KB a frame. A firmware update
 leaves the bank alone. A bank only opens in an engine with the same structs and the wavetables it counts on; else, or after a
 transfer cut short, the screen says NO SOUNDS until a bank is sent.

@@ -34,8 +34,15 @@ static int wanted(const ms_play *p, uint32_t note, uint32_t but)     /* by anoth
                 return 1;
     return 0;
 }
+int play_holds(const ms_play *p, uint32_t note) { return p->was.mode ? p->sounding == note : wanted(p, note, PLAY_DOWN); }
+static void end(ms_play *p, msynth *s, uint32_t note)
+{
+    if (!loop_off(&p->loop, (uint8_t)note))
+        ms_note_off(s, (uint8_t)note);
+}
 static void begin(ms_play *p, msynth *s, uint32_t note, uint32_t velocity)
 {
+    loop_on(&p->loop, (uint8_t)note, (uint8_t)velocity);
     ms_note_on(s, (uint8_t)note, (float)velocity / 127.0f);
     p->last = (uint8_t)note;
 }
@@ -50,7 +57,7 @@ static void drop(ms_play *p, msynth *s, uint32_t i)
     uint32_t k;
     for (k = 0; k < p->down[i].n; k++)
         if (!p->was.mode && !wanted(p, p->down[i].note[k], i))
-            ms_note_off(s, p->down[i].note[k]);
+            end(p, s, p->down[i].note[k]);
     p->n_down--;
     for (; i < p->n_down; i++)
         p->down[i] = p->down[i + 1];
@@ -65,7 +72,7 @@ static void drop_up(ms_play *p, msynth *s)           /* those let go of */
 static void arp_off(ms_play *p, msynth *s)
 {
     if (p->sounding < 128u)
-        ms_note_off(s, p->sounding);
+        end(p, s, p->sounding);
     p->sounding = 255;
 }
 
@@ -74,6 +81,8 @@ void play_init(ms_play *p)
     const play_set start = {ARP_OFF, 3, 1, 0, 0, 0, 120, CHORD_OFF};
     p->set = p->was = start;
     p->rng = 0x2545F491u;
+    p->loop.grid = 3;
+    p->loop.click = 1;
     play_clear(p);
 }
 void play_clear(ms_play *p)
@@ -162,7 +171,7 @@ void play_tick(ms_play *p, msynth *s, uint32_t frames)
             uint32_t k;
             for (i = 0; i < p->n_down; i++)
                 for (k = 0; k < p->down[i].n; k++)
-                    ms_note_off(s, p->down[i].note[k]);
+                    end(p, s, p->down[i].note[k]);
             p->step = 0, p->to_next = 0.0f;
         } else {
             arp_off(p, s);
@@ -174,6 +183,7 @@ void play_tick(ms_play *p, msynth *s, uint32_t frames)
     p->was = now;
     if (i)
         drop_up(p, s);
+    loop_tick(p, s, frames);
     if (!now.mode)
         return;
     beats = (float)frames * (float)now.tempo * (1.0f / (60.0f * MS_RATE));

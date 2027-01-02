@@ -1,5 +1,6 @@
 /* muser on the FM-1: the keys and MIDI play the sounds of the bank in the data area (bank.sh makes it, a computer sends it); PRESET picks one, K1..K4 turn its macros,
- * ALGO its delay, SELECT its reverb, OCT-/OCT+ move the keys. ENV, EDIT, LFO, FX, ARP and GLO give K1..K4 other jobs until they are pressed again. */
+ * ALGO its delay, SELECT its reverb, OCT-/OCT+ move the keys. ENV, EDIT, LFO, FX, ARP, GLO and SEQ give K1..K4 other jobs until they are pressed again.
+ * REC and PLAY: the loop (engine/msloop.c). */
 #include "msplay.h"
 #include "mstweak.h"
 #include "msart.h"
@@ -73,6 +74,7 @@ static void silence(void)
         synth.v[i].held = 0;
     }
     msfx_clear(&fx);
+    loop_stop(&player, &synth);
     play_clear(&player);
 }
 static void load(int32_t n, int32_t of)
@@ -91,6 +93,7 @@ static void load(int32_t n, int32_t of)
     ms_init(&synth, p);
     msfx_init(&fx, p->fx, p->n_fx);
     tw_apply(&tweak, &loaded, &synth, &fx);
+    loop_let_go(&player.loop);               /* the loop itself goes on with the new sound */
     if (player.was.mode)
         player.sounding = 255;               /* an arpeggio goes on with the new sound */
     else
@@ -155,6 +158,25 @@ static void shed(void)
     }
 }
 
+static void click(float *lr, uint32_t n)      /* the beats, until the loop is there to play to: a struck resonance, 1000 Hz, the first of a bar 1600 */
+{
+    static float a, b, turn;
+    uint32_t i;
+    if (player.loop.beep) {
+        turn = player.loop.beep > 1 ? 1.9444f : 1.9758f;
+        a = player.loop.beep > 1 ? 0.14f : 0.06f;
+        b = 0.0f;
+        player.loop.beep = 0;
+    }
+    for (i = 0; i < n && (a > 1e-5f || a < -1e-5f || b > 1e-5f || b < -1e-5f); i++) {
+        float x = turn * a - 0.996f * b;
+        b = a;
+        a = x;
+        lr[2u * i] += x;
+        lr[2u * i + 1u] += x;
+    }
+}
+
 void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 {
     static float buf[2 * APP_BLOCK], gain;
@@ -194,6 +216,7 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     }
     render(buf, n);
     msfx_render(&fx, buf, n);
+    click(buf, n);
     top = peak;
     for (i = 0; i < 2u * n; i++) {
         float x = buf[i], a = x < 0.0f ? -x : x;
@@ -225,11 +248,12 @@ static struct {
     uint32_t touched;                        /* when something was last played or turned */
     uint8_t dark;
     uint8_t page, painted;                   /* PAGE_..: the one asked for, the one on the screen */
+    uint8_t loop;                            /* its state, as last told */
     uint8_t arp;                             /* the mode ARP held turns on again */
     uint8_t held;                            /* the button that is down has done its work already */
     uint32_t since, mute, key_since;         /* when it went down; keys that pick a favourite, and when the last one did */
 } ui;
-enum { PAGE_NONE, PAGE_ENV, PAGE_EDIT, PAGE_LFO, PAGE_FX, PAGE_ARP, PAGE_GLO, PAGE_INFO, PAGE_SEL };
+enum { PAGE_NONE, PAGE_ENV, PAGE_EDIT, PAGE_LFO, PAGE_FX, PAGE_ARP, PAGE_GLO, PAGE_INFO, PAGE_SEL, PAGE_LOOP };
 #define NO_VALUE INT32_MIN
 
 /* the picture of the sound (msart.h), for those that have one */
@@ -390,10 +414,10 @@ static int pressed(uint32_t b, uint32_t btn, uint32_t now, uint32_t ms)
 }
 static void buttons(uint32_t btn, uint32_t now)
 {
-    static const uint8_t PAGE[5] = {B_ENV, B_EDIT, B_LFO, B_FX, B_GLO}, OPENS[5] = {PAGE_ENV, PAGE_EDIT, PAGE_LFO, PAGE_FX, PAGE_GLO};
+    static const uint8_t PAGE[6] = {B_ENV, B_EDIT, B_LFO, B_FX, B_GLO, B_SEQ}, OPENS[6] = {PAGE_ENV, PAGE_EDIT, PAGE_LFO, PAGE_FX, PAGE_GLO, PAGE_LOOP};
     uint32_t i, page = ui.page;
     int how;
-    for (i = 0; i < 5u; i++)
+    for (i = 0; i < 6u; i++)
         if (btn & ~ui.btn & 1u << PAGE[i])
             page = page == OPENS[i] ? PAGE_NONE : OPENS[i];
     if ((how = pressed(B_ARP, btn, now, 500)) == 1) {
@@ -414,6 +438,15 @@ static void buttons(uint32_t btn, uint32_t now)
         else
             as_made();
     }
+    if (nsounds && (how = pressed(B_REC, btn, now, 800)))
+        player.loop.ask = how == 1 ? LOOP_REC : LOOP_UNDO;
+    if (nsounds && btn & ~ui.btn & 1u << B_PLAY) {       /* at once: it is played to */
+        player.loop.ask = LOOP_PLAY;
+        if (!player.loop.state)
+            tell("NO LOOP", NO_VALUE);
+    }
+    if (nsounds && pressed(B_PLAY, btn, now, 1000) == 2)
+        player.loop.ask = LOOP_CLEAR;
     if (page != ui.page) {
         ui.page = (uint8_t)page;
         ui.redraw = 1;
@@ -432,6 +465,13 @@ static void knob(uint32_t k, int32_t e)
         set[k] = (uint8_t)clamp((int32_t)set[k] + e, LEAST[k], MOST[k]);
         if (!k && set[k])
             ui.arp = set[k];
+    } else if (ui.page == PAGE_LOOP) {
+        if (k == 0)
+            player.set.tempo = (uint8_t)clamp(player.set.tempo + e, LEAST[6], MOST[6]);
+        else if (k == 1)
+            player.loop.grid = (uint8_t)clamp(player.loop.grid + e, 0, LOOP_GRIDS - 1);
+        else if (k == 2)
+            player.loop.click = e > 0;
     } else if (k < synth.p->n_macro) {
         int32_t at = clamp((int32_t)percent(synth.macro[k]) + 2 * e, 0, 100);
         synth.macro[k] = (float)at * 0.01f;
@@ -440,10 +480,30 @@ static void knob(uint32_t k, int32_t e)
     }
     ui.redraw = 1;
 }
+static void loop_told(void)                  /* what the loop has come to, and while it is first recorded the bar */
+{
+    static const char *const SAYS[6] = {"LOOP GONE", "STOPPED", "REC: PLAY", "", "LOOP", "OVERDUB"};
+    const ms_loop *l = &player.loop;
+    uint32_t state = l->state;
+    static int32_t n;
+    int32_t m = state == LOOP_FIRST ? l->at / LOOP_BAR + 1 : state == LOOP_ARMED ? 0 : (int32_t)l->n;
+    if (l->full) {
+        player.loop.full = 0;
+        tell("LOOP FULL", NO_VALUE);
+    } else if (state == LOOP_FIRST && (m != n || state != ui.loop)) {
+        tell("REC BAR", m);
+    } else if (state != ui.loop) {
+        tell(SAYS[state], NO_VALUE);
+    } else if (m < n) {
+        tell("UNDONE", NO_VALUE);
+    }
+    n = m;
+    ui.loop = (uint8_t)state;
+}
 static void lights(uint32_t btn, uint32_t keys)
 {
-    static const uint8_t PAGE[PAGE_SEL + 1] = {B_HOME, B_ENV, B_EDIT, B_LFO, B_FX, B_ARP, B_GLO, B_HOME, B_SEL};
-    uint32_t dim = 0, k;
+    static const uint8_t PAGE[PAGE_LOOP + 1] = {B_HOME, B_ENV, B_EDIT, B_LFO, B_FX, B_ARP, B_GLO, B_HOME, B_SEL, B_SEQ};
+    uint32_t dim = 0, k, loop = player.loop.state;
     if (ui.page)
         btn |= 1u << PAGE[ui.page];
     if (player.set.mode)
@@ -454,7 +514,12 @@ static void lights(uint32_t btn, uint32_t keys)
         if (btn >> B_SEL & 1u ? white(k) >= 0 && favourite((uint32_t)white(k)) >= 0
                               : player.set.scale && PLAY_SCALE[player.set.scale] >> ((uint32_t)(65 + (int32_t)k + 12 * ui.octave - player.set.key) % 12u) & 1u)
             dim |= 1u << k;
-    plat_lights(btn, keys, ~btn & ~(1u << B_SEQ | 1u << B_PLAY | 1u << B_REC), dim & ~keys, 2);
+    btn &= ~(1u << B_PLAY);                  /* its red one; the green one glows when there is a loop */
+    if (loop >= LOOP_PLAYING)
+        btn |= LED_PLAY_GREEN;
+    if (loop == LOOP_FIRST || loop == LOOP_OVER || (loop == LOOP_ARMED && player.loop.at % LOOP_BEAT < LOOP_BEAT / 2))
+        btn |= 1u << B_REC;
+    plat_lights(btn, keys, ~btn & ~(1u << B_PLAY | (loop ? 0u : LED_PLAY_GREEN)), dim & ~keys, 2);
 }
 static void input(void)
 {
@@ -514,6 +579,7 @@ static void input(void)
         ui.touched = now;
     ui.keys = keys;
     ui.btn = btn;
+    loop_told();
     lights(btn, keys);
 }
 void app_input_only(void) { input(); }
@@ -580,13 +646,13 @@ static void draw_sel(void)                   /* the favourites, as the white key
 }
 static void draw(uint32_t now)               /* four bars, in the order of the knobs: the macros, or those of a page */
 {
-    static const char *const TITLE[6] = {"ENVELOPE", "EDIT", "LFO", "EFFECTS", "ARPEGGIO", "GLOBAL"};
-    static const char *const KNOB[24] = {"ATTACK", "DECAY", "SUSTAIN", "RELEASE", "CUTOFF", "RESO", "DRIVE", "LEVEL", "VIBRATO", "SPEED", "WOBBLE", "SPEED",
-                                         "TIME", "REPEAT", "REVERB", "CHORUS", "MODE", "RATE", "OCTAVES", "HOLD", "KEY", "SCALE", "TEMPO", "CHORD"};
+    static const char *const TITLE[7] = {"ENVELOPE", "EDIT", "LFO", "EFFECTS", "ARPEGGIO", "GLOBAL", "LOOP"};
+    static const char *const KNOB[27] = {"ATTACK", "DECAY", "SUSTAIN", "RELEASE", "CUTOFF", "RESO", "DRIVE", "LEVEL", "VIBRATO", "SPEED", "WOBBLE", "SPEED",
+                                         "TIME", "REPEAT", "REVERB", "CHORUS", "MODE", "RATE", "OCTAVES", "HOLD", "KEY", "SCALE", "TEMPO", "CHORD", "TEMPO", "GRID", "CLICK"};
     static const char *const MODE[ARP_MODES] = {"OFF", "UP", "DOWN", "UP-DN", "RANDOM", "PLAYED"}, *const RATE[PLAY_RATES] = {"1/4", "1/8", "1/8 T", "1/16", "1/16 T", "1/32"},
                       *const SCALE[PLAY_SCALES] = {"ALL", "MAJOR", "MINOR", "PENTA", "PENTA-", "BLUES", "DORIAN", "MIXO", "HARMON", "PHRYG"},
-                      *const CHORD[CHORDS] = {"OFF", "FIFTH", "TRIAD", "SUS4", "7TH", "9TH"};
-    uint32_t i, page = ui.page >= PAGE_ENV && ui.page <= PAGE_GLO ? ui.page : 0u, first = (page - 1u) * 4u;
+                      *const GRID[LOOP_GRIDS] = {"OFF", "1/8", "1/8 T", "1/16", "1/16 T", "1/32"}, *const CHORD[CHORDS] = {"OFF", "FIFTH", "TRIAD", "SUS4", "7TH", "9TH"};
+    uint32_t i, page = ui.page >= PAGE_ENV && ui.page <= PAGE_GLO ? ui.page : ui.page == PAGE_LOOP ? 7u : 0u, first = (page - 1u) * 4u;
     const play_set set = player.set;
     char t[40], *d;
     cv_begin(240, 60, C_BLACK);
@@ -607,7 +673,7 @@ static void draw(uint32_t now)               /* four bars, in the order of the k
     cv_blit(0, 0);
     input();
     cv_begin(240, 130, C_BLACK);
-    for (i = 0; i < (page ? 4u : synth.p->n_macro); i++) {
+    for (i = 0; i < (page > 6u ? 3u : page ? 4u : synth.p->n_macro); i++) {
         int32_t x = 10 + (int32_t)i * 57, v = 0;
         const char *name = page ? KNOB[first + i] : synth.p->macro_name[i];
         if (!page) {
@@ -624,6 +690,9 @@ static void draw(uint32_t now)               /* four bars, in the order of the k
             case 3: v = set.hold * 100; put(t, set.hold ? "ON" : "OFF"); break;
             case 4: v = set.key * 100 / 11; put(t, KEY_NAME[set.key]); break;
             case 5: v = set.scale * 100 / (PLAY_SCALES - 1); put(t, SCALE[set.scale]); break;
+            case 9: v = player.loop.grid * 100 / (LOOP_GRIDS - 1); put(t, GRID[player.loop.grid]); break;
+            case 10: v = player.loop.click * 100; put(t, player.loop.click ? "ON" : "OFF"); break;
+            case 8:
             case 6: v = (set.tempo - 40) / 2; put_int(t, set.tempo); break;
             default: v = set.chord * 100 / (CHORDS - 1); put(t, CHORD[set.chord]);
             }
@@ -835,6 +904,12 @@ int app_expect(const char *what, int *got)
         *got = ui.painted;
     else if (!strcmp(what, "arp"))
         *got = player.set.mode;
+    else if (!strcmp(what, "loop"))
+        *got = player.loop.state;
+    else if (!strcmp(what, "loop_notes"))
+        *got = (int)player.loop.n;
+    else if (!strcmp(what, "loop_bars"))
+        *got = (int)player.loop.length / LOOP_BAR;
     else if (!strcmp(what, "tempo"))
         *got = player.set.tempo;
     else if (!strcmp(what, "down"))          /* keys that are down or held */
