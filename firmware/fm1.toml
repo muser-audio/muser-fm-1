@@ -8,7 +8,6 @@ ble = false
 font_trim = true
 cpu2 = true
 companion = true
-backlight = true
 cpu2_fallback = true
 cpu2_stack = 4608                  # the voices need 3.5 KB (clang -fstack-usage); past the default 2816 the second core faults and is off until power-off
 licence = "MIT OR Apache-2.0"

@@ -119,7 +119,7 @@ REC and PLAY make a loop of what you play, up to 16 bars of four beats and 256 n
 - SEQ held shows eight places for loops: a white key held keeps the loop there, with its tempo and its sounds as they are turned; tapped, it opens the one
   there and plays it. They outlast updates and new banks, as long as the bank has their sounds. The page lists them and makes MIDI files of them, a track for each sound
 
-After a minute with nothing touched and nothing heard the screen goes dark. Any key, knob, button or MIDI note wakes it, and does what it always does.
+After a minute with nothing touched and nothing heard the screen goes black (the light behind it stays on: dimmed, the FM-1 reads no keys). Any key, knob, button or MIDI note wakes it, and does what it always does.
 
 With a scale its keys glow, and a key outside it plays the nearest one below. A chord is made of the notes of the scale. With everything turned up
 the heaviest sounds are too much for 6 notes: there is then a note or two less until a sound is chosen.

@@ -1010,7 +1010,7 @@ void app_ui_init(void)
     ui.redraw = 1;
     ui.touched = plat_ms();
 }
-/* a minute with nothing touched and nothing heard: black, and as little light behind it as there can be (none at all would stay so until power-off) */
+/* a minute with nothing touched and nothing heard: black. The light behind it stays: with plat_backlight at its least the FM-1 reads no key and no button, only the knobs */
 #define DARK_AFTER 60000u
 static void rest(void)
 {
@@ -1025,7 +1025,6 @@ static void rest(void)
     lcd_fill(0, 0, 240, 240, C_BLACK);
     shown_art = 0;
     ui.redraw = 1;
-    plat_backlight(dark ? PLAT_BACKLIGHT_MIN : PLAT_BACKLIGHT_FULL);
 }
 void app_frame(void)
 {
@@ -1166,6 +1165,8 @@ int app_expect(const char *what, int *got)
         *got = (int)player.loop.length / LOOP_BAR;
     else if (!strcmp(what, "tempo"))
         *got = player.set.tempo;
+    else if (!strcmp(what, "dark"))
+        *got = ui.dark;
     else if (!strcmp(what, "down"))          /* keys that are down or held */
         *got = (int)player.n_down;
     else if (!strcmp(what, "attack"))        /* ms */
