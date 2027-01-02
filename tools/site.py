@@ -9,6 +9,7 @@
     uv run tools/site.py                     YINSE_ROOT: ../muser-yinse. Needs cc and ffmpeg
     uv run tools/serve.py                    then http://127.0.0.1:8791
 """
+import base64
 import json
 import math
 import os
@@ -22,6 +23,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
+
+import loops
 
 HERE = Path(__file__).resolve().parent.parent
 ROOT = Path(os.environ.get("YINSE_ROOT", HERE.parent / "muser-yinse"))
@@ -195,16 +198,31 @@ def main():
         sounds.append({"id": ident, "name": piece[64:88].split(b"\0")[0].decode(), "zh": about.get("zh", ""), "about": about.get("description", ""),
                        "kind": kind, "license": source.get("license", ""), "bytes": len(piece), "crc": zlib.crc32(piece),
                        "tables": used, "picture": drawn, "starter": at < len(starter)})
+    run(*flags, HERE / "tools/loop.c", "-o", TMP / "loop")
+    where, songs, turns = {s["id"]: p[:2] for s, p in zip(sounds, pieces)}, [], []
+    for one in loops.LOOPS:
+        ids, data = loops.song(one)
+        (TMP / f"{one[0]}.song").write_bytes(data)
+        turns.append([TMP / "loop", TMP / f"{one[0]}.song", *(x for i in ids for x in (where[i] if i else ("-", 0)))])
+        songs.append({"id": one[0], "name": one[1], "zh": one[2], "style": one[3], "sounds": ids, "song": base64.b64encode(data).decode()})
+
+    def turn(command):                               # a loop once round, as it goes on
+        x = np.frombuffer(run(*command, stdout=subprocess.PIPE).stdout, "<f4")
+        if not 1e-3 < abs(x).max() < np.inf:
+            sys.exit(f"site: {command[1].name}: silent or broken")
+        run("ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", 44100, "-ac", 2, "-i", "-", "-c:a", "libopus", "-b:a", "80k", SITE / "clips" / f"loop.{command[1].stem}.ogg", input=(x * 0.8 / abs(x).max()).astype("<f4").tobytes())
+
     text = (SITE / "licences.txt").read_text()
     (SITE / "licences.txt").write_text(text.replace("@CREDITS@", "".join(credits)))
     with ThreadPoolExecutor(8) as pool:
         list(pool.map(lambda job: clip(*job), jobs))
         list(pool.map(lambda film: show(*film), films))
+        list(pool.map(turn, turns))
     app = (HERE / "firmware/app.h").read_text()
     engine = {"package": "muser.fwsc", "muser": re.search(r'"muser=(\d+);', app)[1],
               "tablesTag": re.search(r'TABLES_TAG "(\w+)"', head)[1], "layout": layout, "tables": own, "room": ROOM}
-    (SITE / "library.json").write_text(json.dumps({"engine": engine, "sounds": sounds, "tables": tables}, ensure_ascii=False, indent=1))
-    print(f"site: {len(sounds)} sounds, {len(tables)} tables, {sum(f.stat().st_size for f in SITE.rglob('*') if f.is_file()) / 1e6:.1f} MB")
+    (SITE / "library.json").write_text(json.dumps({"engine": engine, "sounds": sounds, "loops": songs, "tables": tables}, ensure_ascii=False, indent=1))
+    print(f"site: {len(sounds)} sounds, {len(songs)} loops, {len(tables)} tables, {sum(f.stat().st_size for f in SITE.rglob('*') if f.is_file()) / 1e6:.1f} MB")
 
 
 main()

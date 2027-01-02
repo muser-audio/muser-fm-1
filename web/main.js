@@ -6,7 +6,7 @@ import { parse, compose, measure, MAX_SOUNDS } from "./bank.js";
 import { idOf, parseSong, toMidi } from "./song.js";
 
 const TEXT = {
-  zh: { lead: "先装引擎，再插音色。挑你要的，放进 FM-1，随时换。", other: "English", shelf: "音色库", machine: "你的 FM-1", connect: "连接 FM-1", install: "安装引擎",
+  zh: { lead: "先装引擎，再插音色和循环。循环要用的乐器会自动插上，主音留给你弹。", other: "English", shelf: "音色", machine: "你的 FM-1", connect: "连接 FM-1", install: "安装引擎",
     find: "找音色", all: "全部", pad: "铺底", bass: "贝斯", lead_: "主音", keys: "键盘", pluck: "拨弦", bell: "钟琴", bow: "弓弦", wind: "吹管", voice: "人声", drum: "鼓", fx: "音效", more: "再看 {n} 个",
     put: "插入", out: "拔出", listen: "试听", stop: "停", up: "上移", down: "下移", starter: "推荐组合", clear: "全部拔出",
     count: "{n} 个音色", room: "已用 {used} KB，还剩 {left} KB", over: "超出 {over} KB，请拔出几个", plus: "占 <b>+{n} KB</b>", shares: "共用波表，只占 <b>+{n} KB</b>", waves: "波表",
@@ -17,8 +17,8 @@ const TEXT = {
     fetching: "正在下载…", verify: "FM-1 正在检查安装包…", loading: "正在切换到更新模式…", write: "正在写入引擎，别拔线、别关机…", reboot: "FM-1 正在重启…", installed: "引擎装好了。", failed: "出错了：{why}", retry: "中途停止了。重新插线，再点一次安装引擎，会接着装完。",
     confirmH: "安装 muser 引擎", confirm1: "它会替换 FM-1 现在的固件。原来固件里保存的音色和工程可能会丢失，需要的话请先用那个固件自己的工具备份。", confirm2: "安装大约需要一分钟。完成前不要拔线、关机或关闭页面。", cancel: "取消",
     risk: "这是第三方固件，与 M-VAVE 无关，风险自负。只适用于 FM-1。", stock: "恢复官方固件", again: "重新安装引擎", buttons: "按键说明", credit: "源代码和许可证", unknown: "不在音色库里", sets: "组合", inside: "FM-1 里的", setname: "给现在这组起个名字", setsave: "存为组合", setover: "覆盖", setdel: "删除组合", sure: "删除组合“{name}”？里面的音色不会从音色库或 FM-1 里消失。", edited: "已连接，里面有 {n} 个音色。你上次没同步的改动还留着；想看机器里现在的，点“FM-1 里的”。",
-    songs: "循环", songsread: "重新读取", nosongs: "还没有保存的循环。在 FM-1 上录好后，按住 SEQ，再按住前 8 个白键之一，约 1 秒，就存下了。第 1 个键上自带一段：按住 SEQ，点一下它就播放。", bars: "{n} 小节 · {tempo} BPM", midi: "下载 MIDI", songdel: "删除循环", surely: "从 FM-1 里删除循环 {n}？删掉就找不回来了。", lost: "未知音色", close: "关闭" },
-  en: { lead: "Put the engine in first, then plug in sounds. Pick the ones you want and swap them whenever you like.", other: "中文", shelf: "Library", machine: "Your FM-1", connect: "Connect FM-1", install: "Install engine",
+    songs: "循环", songsread: "重新读取", songhint: "在 FM-1 上按住 SEQ，点前 8 个白键之一就播放；按住那个键约 1 秒，把你录的循环存进去。", findloop: "找循环", builtin: "自带", queued: "待同步", yours: "主音：{name}", lacks: "缺 {names}", fetch: "补上", places: "FM-1 只有 8 个位置，空位还有 {free} 个。请先删掉几条循环", loopsto: "写入 {n} 条循环", sentloops: "完成。按住 SEQ，点第 {n} 个白键就播放新循环。", bars: "{n} 小节 · {tempo} BPM", midi: "下载 MIDI", songdel: "删除循环", surely: "从 FM-1 里删除循环 {n}？删掉就找不回来了。", lost: "未知音色", close: "关闭" },
+  en: { lead: "Put the engine in first, then plug in sounds and loops. A loop brings the instruments it needs and leaves the lead to you.", other: "中文", shelf: "Sounds", machine: "Your FM-1", connect: "Connect FM-1", install: "Install engine",
     find: "Find a sound", all: "All", pad: "Pads", bass: "Basses", lead_: "Leads", keys: "Keys", pluck: "Plucks", bell: "Bells", bow: "Bowed", wind: "Winds", voice: "Voices", drum: "Drums", fx: "Effects", more: "{n} more",
     put: "Plug in", out: "Take out", listen: "Listen", stop: "Stop", up: "Move up", down: "Move down", starter: "Starter set", clear: "Take all out",
     count: "{n} sounds", room: "{used} KB used, {left} KB free", over: "{over} KB too much: take some out", plus: "takes <b>+{n} KB</b>", shares: "shared waves, only <b>+{n} KB</b>", waves: "Waves",
@@ -29,7 +29,7 @@ const TEXT = {
     fetching: "Downloading…", verify: "The FM-1 checks the package…", loading: "Switching to update mode…", write: "Writing the engine. Don't unplug it or switch it off…", reboot: "The FM-1 restarts…", installed: "The engine is installed.", failed: "That went wrong: {why}", retry: "It stopped halfway. Replug the cable and press Install engine again: it goes on from there.",
     confirmH: "Install the muser engine", confirm1: "It replaces the firmware in the FM-1. Sounds and projects saved by that firmware may be lost: back them up with its own tools first if you need them.", confirm2: "It takes about a minute. Until it is done, don't unplug the FM-1, switch it off or close the page.", cancel: "Cancel",
     risk: "Community firmware, not by M-VAVE, at your own risk. Only for the FM-1.", stock: "Back to the official firmware", again: "Install the engine again", buttons: "What the buttons do", credit: "Source and licences", unknown: "not in the library", sets: "Sets", inside: "In the FM-1", setname: "Name this set", setsave: "Save as a set", setover: "Replace", setdel: "Delete the set", sure: "Delete the set “{name}”? Its sounds stay in the library and in the FM-1.", edited: "Connected, with {n} sounds in it. What you changed and did not sync is still here; for what is in it now, choose “In the FM-1”.",
-    songs: "Loops", songsread: "Read again", nosongs: "No loops kept yet. Record one on the FM-1, then hold SEQ and one of the first 8 white keys for about a second to keep it. The first key has one to begin with: hold SEQ and tap it.", bars: "{n}-bar loop · {tempo} BPM", midi: "Download MIDI", songdel: "Delete the loop", surely: "Delete loop {n} from the FM-1? There is no way back.", lost: "unknown sound", close: "Close" },
+    songs: "Loops", songsread: "Read again", songhint: "On the FM-1 hold SEQ and tap one of the first 8 white keys to play a loop; hold that key for about a second to keep the one you recorded.", findloop: "Find a loop", builtin: "comes with it", queued: "not synced", yours: "For the lead: {name}", lacks: "needs {names}", fetch: "Plug in", places: "The FM-1 has 8 places and {free} are free: delete some loops first", loopsto: "{n} loops to write", sentloops: "Done. Hold SEQ and tap white key {n} to play what is new.", bars: "{n}-bar loop · {tempo} BPM", midi: "Download MIDI", songdel: "Delete the loop", surely: "Delete loop {n} from the FM-1? There is no way back.", lost: "unknown sound", close: "Close" },
 
 };
 // what the buttons do (firmware/app.c): [heading, [[buttons, what]]]
@@ -61,7 +61,8 @@ const el = (tag, props = {}, ...children) => { const e = Object.assign(document.
 let lib, own, sizes, byId;
 let wanted = [];                 // { id, name, size, tables, kind, bytes? }: bytes only for one the library does not have
 let device = null;               // { midi, companion, output, name, bank, sounds, tables }: an FM-1 with our engine
-let access = null, busy = false, said = ["idle"], kind = "all", shown = PAGE;
+let access = null, busy = false, said = ["idle"], kind = "all", shown = PAGE, tab = "sounds";
+let queued = [];                 // the loops to be written at the next sync, by id
 
 /* ---- what is said ---- */
 const FAILS = new Set(["nomidi", "denied", "notfound", "gone", "failed", "retry"]);
@@ -109,14 +110,64 @@ function cartridge(s) {
   }
   label.append(el("div", { className: "name" }, s.name, el("span", { className: "zh" }, lang === "zh" ? s.zh : s.id.split("/").at(-2))));
   const put = el("button", { type: "button", className: "put", textContent: t(inside ? "out" : "put"), disabled: busy, onclick: () => (inside ? take(s.id) : insert(s)) });
-  const play = el("button", { type: "button", textContent: playing === s.id ? "■" : "▶", onclick: () => listen(s) });
+  const play = el("button", { type: "button", textContent: playing === s.id ? "■" : "▶", onclick: () => listen(s.id) });
   put.setAttribute("aria-label", `${put.textContent}: ${s.name}`);
   play.setAttribute("aria-label", `${t(playing === s.id ? "stop" : "listen")}: ${s.name}`);
   const size = el("div", { className: "size", innerHTML: inside ? "&nbsp;" : t(s.tables.some((id) => !own.has(id)) && grows < 4096 ? "shares" : "plus", { n: kb(grows) }) });
   li.append(label, el("div", { className: "row" }, put, play), size);
   return li;
 }
+const rack = { drum: 2, bass: 1 };             // where its notes are in the picture: pads above, drums below
+function score(l) {                            // the notes of a loop, as they come
+  const length = l.bars * 384, rows = [[], [], []];
+  for (const s of l.parts) rows[rack[s.kind] ?? 0].push(...s.notes.map((n) => ({ ...n, kind: s.kind })));
+  const top = [4, 52, 84], high = [44, 28, 44];
+  return `<svg viewBox="0 0 192 132" preserveAspectRatio="none" aria-hidden="true">${[1, 2, 3].map((i) => `<path d="M${48 * i} 0V132" stroke="#fff6ec" stroke-opacity=".16"/>`).join("")}${rows.map((notes, r) => {
+    const keys = [...new Set(notes.map((n) => n.key))].sort((a, b) => b - a), step = high[r] / Math.max(3, keys.length);
+    return notes.map((n) => `<rect x="${(n.at / length * 192).toFixed(1)}" y="${(top[r] + keys.indexOf(n.key) * step).toFixed(1)}" width="${Math.max(1.6, (r === 2 ? 10 : Math.min(n.length, length - n.at)) / length * 192 - .6).toFixed(1)}" height="${(step * .72).toFixed(1)}" fill="var(--${r === 2 ? "drum" : r ? "bass" : "pad"})" fill-opacity="${(.45 + n.velocity / 230).toFixed(2)}"/>`).join("");
+  }).join("")}</svg>`;
+}
+const loopIn = (l) => device?.songs.find((x) => x.loop === l);
+function loopCard(l) {
+  const inside = queued.includes(l.id) || !!loopIn(l), need = lack(l.sounds), grows = weigh([...wanted, ...need]).bytes - weigh(wanted).bytes, on = playing === `loop.${l.id}`;
+  const li = el("li", { className: `cart loop${inside ? " in" : ""}` });
+  const label = el("div", { className: "label", innerHTML: score(l) });       // drawn here, of numbers only
+  if (on) { const head = el("i", { className: "head" }); head.style.animationDuration = `${l.bars * 240 / l.tempo}s`; label.append(head); }
+  const names = l.sounds.map((id) => id && byId.get(id).name);
+  label.append(el("div", { className: "name" }, lang === "zh" ? l.zh : l.name, el("span", { className: "zh" }, `${l.style} · ${t("bars", { n: l.bars, tempo: l.tempo })}`)));
+  const put = el("button", { type: "button", className: "put", textContent: t(inside ? "out" : "put"), disabled: busy, onclick: () => (inside ? unplug(l) : plug(l)) });
+  const play = el("button", { type: "button", textContent: on ? "■" : "▶", onclick: () => listen(`loop.${l.id}`) });
+  put.setAttribute("aria-label", `${put.textContent}: ${l.name}`);
+  play.setAttribute("aria-label", `${t(on ? "stop" : "listen")}: ${l.name}`);
+  li.append(label, el("p", { className: "with" }, names.slice(0, 3).filter(Boolean).join(" + "), el("br"), el("b", {}, t("yours", { name: names[3] }))), el("div", { className: "row" }, put, play),
+    el("div", { className: "size", innerHTML: inside || !need.length ? "&nbsp;" : t("plus", { n: kb(grows) }) }));
+  return li;
+}
+function plug(l) {
+  const need = lack(l.sounds);
+  if (wanted.length + need.length > MAX_SOUNDS) return;
+  queue([...queued, l.id]);
+  change([...wanted, ...need]);
+}
+function unplug(l) {
+  if (queued.includes(l.id)) { queue(queued.filter((id) => id !== l.id)); return draw(); }
+  drop1(loopIn(l));
+}
+const drop1 = (x) => confirm(t("surely", { n: x.n })) && locked(async () => { await device.companion.remove(x.index); await readSongs(); });
+const queue = (next) => { queued = next; store.set("loops", JSON.stringify(next)); };
+const lack = (list) => [...new Set(list)].filter((id) => byId.has(id) && !wanted.some((w) => w.id === id)).map((id) => entry(byId.get(id)));       // those of them that are not plugged in
 function drawLibrary() {
+  const loops = tab === "loops";
+  for (const [id, on] of [["tabsounds", !loops], ["tabloops", loops]]) $(id).setAttribute("aria-pressed", on);
+  $("kinds").hidden = loops;
+  $("find").placeholder = t(loops ? "findloop" : "find");
+  $("find").setAttribute("aria-label", $("find").placeholder);
+  if (loops) {
+    const words = $("find").value.trim().toLowerCase();
+    $("library").replaceChildren(...lib.loops.filter((l) => [l.name, l.zh, l.style, ...l.sounds.map((id) => id && `${byId.get(id).name} ${byId.get(id).zh}`)].join(" ").toLowerCase().includes(words)).map(loopCard));
+    $("more").hidden = true;
+    return;
+  }
   const words = $("find").value.trim().toLowerCase();
   const found = lib.sounds.filter((s) => (kind === "all" || s.kind === kind) && `${s.name} ${s.zh} ${s.id} ${s.about}`.toLowerCase().includes(words));
   $("library").replaceChildren(...found.slice(0, shown).map(cartridge));
@@ -149,7 +200,7 @@ function changes() {
   return { add, del, upd, moved: !add && !del && wanted.some((s, i) => device?.sounds[i]?.id !== s.id) };
 }
 function drawMachine() {
-  const w = weigh(wanted), room = lib.engine.room, over = w.bytes > room, d = changes(), same = !d.add && !d.del && !d.upd && !d.moved;
+  const w = weigh(wanted), room = lib.engine.room, over = w.bytes > room, d = changes(), same = !d.add && !d.del && !d.upd && !d.moved, free = device ? device.free.length : 8, many = queued.length > free;
   $("slots").replaceChildren(...(wanted.length ? wanted.map(slot) : [el("li", { className: "empty", textContent: t("empty") })]));
   $("count").textContent = t("count", { n: wanted.length });
   const block = (bytes, hue) => { const i = el("i"); i.style.cssText = `width:${bytes / Math.max(room, w.bytes) * 100}%;--hue:${hue}`; return i; };
@@ -157,8 +208,8 @@ function drawMachine() {
   for (const id of ["blocks", "room"]) $(id).classList.toggle("over", over);
   $("room").textContent = over ? t("over", { over: kb(w.bytes - room) }) : t("room", { used: kb(w.bytes), left: kb(room - w.bytes) });
   $("sync").textContent = t("sync");
-  $("sync").disabled = busy || !device || over || same;
-  $("change").textContent = !device ? t("needConnect") : same ? t("same") : d.moved && !d.upd ? t("moved") : t("diff", d);
+  $("sync").disabled = busy || !device || over || many || (same && !queued.length);
+  $("change").textContent = many ? t("places", { free }) : !device ? t("needConnect") : same && !queued.length ? t("same") : [same ? "" : d.moved && !d.upd ? t("moved") : t("diff", d), queued.length ? t("loopsto", { n: queued.length }) : ""].filter(Boolean).join(" · ");
   $("lamp").classList.toggle("on", !!device);
   $("connect").hidden = !!device;
   drawSets();
@@ -201,40 +252,51 @@ function saveSet(e) {
 
 /* ---- the loops kept in the FM-1 ---- */
 async function readSongs() {
-  const songs = [];
+  const songs = [], free = [];
   for (const f of await device.companion.files()) {
-    const n = Number(/^loop-(\d+)\.song$/.exec(f.name)?.[1]), song = n && f.size ? parseSong(await device.companion.read(f.index)) : null;
-    if (song) songs.push({ n, index: f.index, ...song });
+    const n = Number(/^loop-(\d+)\.song$/.exec(f.name)?.[1]), bytes = n && f.size ? await device.companion.read(f.index) : null, song = bytes && parseSong(bytes);
+    if (song) songs.push({ n, index: f.index, loop: lib.loops.find((l) => l.data.length === bytes.length && l.data.every((b, i) => b === bytes[i])), ...song });
+    else if (n) free.push({ n, index: f.index });
   }
   device.songs = songs;
+  device.free = [...free.filter((f) => f.n > 1), ...free.filter((f) => f.n === 1)];        // the first last: the loop of the firmware is there
 }
 function drawSongs() {
-  $("songs").hidden = !device?.songs;
+  $("songs").hidden = !device && !queued.length;
+  $("songsread").hidden = !device;
   $("songsread").disabled = busy;
   const known = new Map([...lib.sounds, ...(device?.sounds || [])].map((s) => [idOf(s.id), s]));
-  $("songlist").replaceChildren(...(device?.songs?.length ? device.songs.map((x) => {
-    const what = x.sounds.map((s) => { const one = known.get(s.id); return { name: one?.name || t("lost"), drums: byId.get(one?.id)?.kind === "drum" }; }), names = what.map((w) => w.name).join(" + ");
+  const row = (n, name, about, list, ...buttons) => {
+    const need = lack(list);
+    if (need.length) buttons.unshift(el("button", { type: "button", textContent: t("fetch"), disabled: busy, onclick: () => change([...wanted, ...lack(list)]) }));
+    return el("li", { title: name }, el("b", {}, n), el("span", { className: "what" }, name, el("br"), el("small", {}, need.length ? t("lacks", { names: need.map((s) => s.name).join(", ") }) : about)), ...buttons);
+  };
+  const title = (l) => (lang === "zh" ? l.zh : l.name), times = (x) => t("bars", { n: x.bars, tempo: x.tempo }), tiny = (label, act) => { const b = el("button", { type: "button", className: "tiny", textContent: "✕", disabled: busy, onclick: act }); b.setAttribute("aria-label", label); return b; };
+  const rows = (device?.songs || []).map((x) => {
+    const what = x.sounds.map((s) => { const one = known.get(s.id); return { name: one?.name || t("lost"), drums: byId.get(one?.id)?.kind === "drum" }; }), names = x.loop ? title(x.loop) : what.map((w) => w.name).join(" + ");
     const get = el("button", { type: "button", textContent: "MIDI", title: t("midi"), onclick: () => {
-      const a = el("a", { href: URL.createObjectURL(new Blob([toMidi(x, what, `LOOP ${x.n}`)], { type: "audio/midi" })), download: `muser-loop-${x.n}.mid` });
+      const a = el("a", { href: URL.createObjectURL(new Blob([toMidi(x, what, x.loop?.name || `LOOP ${x.n}`)], { type: "audio/midi" })), download: `muser-loop-${x.n}.mid` });
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 10000);
     } });
-    const del = el("button", { type: "button", className: "tiny", textContent: "✕", disabled: busy, onclick: () => confirm(t("surely", { n: x.n })) && locked(async () => { await device.companion.remove(x.index); await readSongs(); }) });
     get.setAttribute("aria-label", `${t("midi")}: ${x.n}`);
-    del.setAttribute("aria-label", `${t("songdel")}: ${x.n}`);
-    return el("li", { title: names }, el("b", {}, x.n), el("span", { className: "what" }, names, el("br"), el("small", {}, t("bars", { n: x.bars, tempo: x.tempo }))), get, del);
-  }) : [el("li", { className: "empty", textContent: t("nosongs") })]));
+    return row(x.n, names, times(x), x.loop ? x.loop.sounds : x.sounds.map((s) => known.get(s.id)?.id), get, tiny(`${t("songdel")}: ${x.n}`, () => drop1(x)));
+  });
+  if (device?.free.some((f) => f.n === 1)) rows.unshift(row(1, title(lib.loops[0]), `${t("builtin")} · ${times(lib.loops[0])}`, lib.loops[0].sounds));
+  rows.push(...queued.map((id) => lib.loops.find((l) => l.id === id)).map((l) => row("+", title(l), `${t("queued")} · ${times(l)}`, l.sounds, tiny(`${t("out")}: ${l.name}`, () => unplug(l)))));
+  $("songlist").replaceChildren(...rows);
 }
 
 /* ---- listening ---- */
 const audio = new Audio();
 let playing = null;
 audio.addEventListener("ended", () => { playing = null; drawLibrary(); });
-function listen(s) {
-  const again = playing === s.id;
+function listen(id) {                          // a sound's, or loop.ID: that one goes round
+  const again = playing === id;
   audio.pause();
-  playing = again ? null : s.id;
-  if (playing) { audio.src = `clips/${s.id.replaceAll("/", ".")}.ogg`; audio.play().catch(() => {}); }
+  playing = again ? null : id;
+  audio.loop = id.startsWith("loop.");
+  if (playing) { audio.src = `clips/${id.replaceAll("/", ".")}.ogg`; audio.play().catch(() => {}); }
   drawLibrary();
 }
 
@@ -301,6 +363,18 @@ async function piece(path, crc) {
   return b;
 }
 async function sync() {
+  const d = changes();
+  if (d.add || d.del || d.upd || d.moved) await syncSounds();
+  const to = queued.map((id, i) => [lib.loops.find((l) => l.id === id), device.free[i]]);
+  for (const [l, place] of to) {
+    say("sending");
+    await device.companion.write(place.index, l.data);
+    queue(queued.filter((id) => id !== l.id));
+  }
+  await readSongs();
+  if (to.length) say("sentloops", { n: to.map(([, place]) => place.n).join(lang === "zh" ? "、" : ", ") });
+}
+async function syncSounds() {
   say("fetching");
   const sounds = await Promise.all(wanted.map((s) => s.bytes || piece(`sounds/${s.id.replaceAll("/", ".")}`, byId.get(s.id).crc)));
   const tables = new Map(device.tables);
@@ -361,8 +435,6 @@ function speak() {
   document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
   for (const e of document.querySelectorAll("[data-t]")) e.textContent = t(e.dataset.t);
   $("lang").textContent = t("other");
-  $("find").placeholder = t("find");
-  $("find").setAttribute("aria-label", t("find"));
   $("setname").placeholder = t("setname");
   $("setname").setAttribute("aria-label", t("setname"));
   $("setlist").setAttribute("aria-label", t("sets"));
@@ -373,9 +445,16 @@ lib = await (await fetch("library.json")).json();
 own = new Set(lib.engine.tables);
 sizes = new Map(Object.entries(lib.tables).map(([id, x]) => [Number(id), x.bytes]));
 byId = new Map(lib.sounds.map((s) => [s.id, s]));
+for (const l of lib.loops) {
+  l.data = Uint8Array.from(atob(l.song), (c) => c.charCodeAt(0));
+  const song = parseSong(l.data), kinds = new Map(l.sounds.map((id, i) => [id && idOf(id), ["drum", "bass", "pad"][i]]));
+  Object.assign(l, { bars: song.bars, tempo: song.tempo, parts: song.sounds.map((s) => ({ notes: s.notes, kind: kinds.get(s.id) })) });
+}
+queued = saved("loops", []).filter((id) => lib.loops.some((l) => l.id === id));
 if (!navigator.requestMIDIAccess) said = ["nomidi"];
 $("lang").onclick = () => { lang = lang === "zh" ? "en" : "zh"; store.set("lang", lang); speak(); };
 $("find").oninput = () => { shown = PAGE; drawLibrary(); };
+for (const [id, to] of [["tabsounds", "sounds"], ["tabloops", "loops"]]) $(id).onclick = () => { tab = to; $("find").value = ""; shown = PAGE; drawLibrary(); };
 $("more").onclick = () => { shown += PAGE; drawLibrary(); };
 $("setform").onsubmit = saveSet;
 $("setname").oninput = drawSets;

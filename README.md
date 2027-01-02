@@ -118,7 +118,8 @@ REC and PLAY make a loop of what you play, up to 16 bars of four beats and 256 n
 - It keeps notes, not audio, so it follows the tempo. Kept or not, it is gone from the keys at power-off
 - SEQ held shows eight places for loops: a white key held keeps the loop there, with its tempo and its sounds as they are turned; tapped, it opens the one
   there and plays it. They outlast updates and new banks, as long as the bank has their sounds. The page lists them and makes MIDI files of them, a track for each sound
-- The first place has a loop from the start (`tools/demo.py` writes it; 808, RESTLESS BASS, DARK DRONE, CHIP LEAD, all in the starter set): hold SEQ and tap the first white key, then play CHIP LEAD over it, or take its layers away with REC held. One you keep there goes before it; deleted, the first is back
+- The first place has a loop from the start (NIGHT DRIVE: 808, OCTAVE BASS, WARM PAD, all in the starter set): hold SEQ and tap the first white key, then play GLIDE LEAD over it. One you keep there goes before it; deleted, the first is back
+- The page has more of them under Loops (`tools/loops.py` writes them, and `firmware/demo.h`): drums, bass and pads as needed, never a lead, that is yours. Plugging one in plugs in its instruments and the sound meant for the lead; Sync puts it in a free place
 
 After a minute with nothing touched and nothing heard the screen goes black (the light behind it stays on: dimmed, the FM-1 reads no keys). Any key, knob, button or MIDI note wakes it, and does what it always does.
 

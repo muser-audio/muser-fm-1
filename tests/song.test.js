@@ -49,3 +49,14 @@ test("the same key again, and over the end: each note ends before the next", () 
   const [, t] = read(toMidi({ bars: 1, tempo: 90, sounds: [{ id: 1, notes: [note(360, 100), note(0, 200), note(96, 10), note(96, 20, 50)] }] }, [{ name: "X" }], "Y"));
   expect(t.events).toEqual([[0, 0x90, 60, 90], [96, 0x80, 60, 0], [96, 0x90, 60, 90], [106, 0x80, 60, 0], [360, 0x90, 60, 90], [384, 0x80, 60, 0]]);
 });
+test("the page's loops: each one plays, with sounds of the library, and leaves the lead to the player", async () => {
+  const lib = await Bun.file(`${import.meta.dir}/../site/library.json`).json(), known = new Set(lib.sounds.map((s) => s.id));
+  expect(lib.loops.length).toBeGreaterThan(0);
+  expect(lib.loops[0].sounds.every((id) => !id || ids.includes(id))).toBe(true);      // the firmware has this one: the starter set must play it
+  for (const l of lib.loops) {
+    const song = parseSong(Uint8Array.fromBase64(l.song));
+    expect(song, l.id).not.toBe(null);
+    expect(l.sounds.filter((id) => id && !known.has(id)), l.id).toEqual([]);
+    expect(song.sounds.find((s) => s.id === idOf(l.sounds[3]))?.notes.length ?? 0, l.id).toBe(0);
+  }
+});

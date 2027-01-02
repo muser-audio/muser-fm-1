@@ -30,10 +30,11 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 24px; pa
 .bar, .row { display: flex; align-items: center; gap: 8px; }
 .bar { flex-wrap: wrap; padding: 8px 0 12px; }
 h2 { font-size: 20px; } h3 { font-size: 16px; flex: 1; }
+#shelf-h { display: flex; gap: 4px; } #shelf-h button { font-size: 20px; padding: 3px 14px; background: none; } #shelf-h button[aria-pressed=true] { background: var(--ink); color: var(--orange); }
 #kinds { display: flex; flex-wrap: wrap; gap: 4px; flex: 1; }
 #kinds button { padding: 3px 11px; border-radius: 99px; background: none; }
 #kinds button[aria-pressed=true] { background: var(--ink); color: var(--orange); }
-#find { font: inherit; border: 2px solid var(--ink); border-radius: 6px; background: var(--paper); padding: 6px 10px; width: 170px; }
+#find { margin-left: auto; font: inherit; border: 2px solid var(--ink); border-radius: 6px; background: var(--paper); padding: 6px 10px; width: 170px; }
 
 /* a cartridge: the label on top, its contacts at the bottom; in the machine only its contacts' slot is left */
 #library { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(178px, 1fr)); gap: 16px; }
@@ -58,6 +59,10 @@ h2 { font-size: 20px; } h3 { font-size: 16px; flex: 1; }
 .cart.in button.put { background: none; border-color: var(--ink); }
 .cart .size { font-size: 12px; color: var(--dim); padding-top: 7px; }
 .cart .size b { color: var(--orange); font-weight: 600; }
+
+.loop .label { background: #2a231d; position: relative; } .loop .label svg { height: 120px; } .loop .name { min-height: 0; }
+.head { position: absolute; top: 0; left: 0; width: 2px; height: 120px; background: var(--orange); animation: head linear infinite; } @keyframes head { to { left: 100%; } }
+.with { font-size: 12px; line-height: 1.4; color: var(--dim); padding-top: 7px; flex: 1; } .with b { color: var(--lead); font-weight: 600; } .loop.in .with, .loop.in .with b { color: var(--ink); }
 
 #machine { background: var(--ink); color: var(--paper); border-radius: 14px; padding: 16px; position: sticky; top: 84px; display: flex; flex-direction: column; max-height: calc(100vh - 100px); }
 #screen { background: #000; border-radius: 8px; padding: 13px 15px 15px; border: 2px solid var(--line); }
@@ -94,7 +99,7 @@ progress::-webkit-progress-bar { background: var(--line); } progress::-webkit-pr
 #slots .empty { color: var(--dim); display: block; padding: 18px 4px; }
 #songs { border-top: 2px solid var(--line); } #songs .bar { padding: 6px 0 4px; }
 #songlist { list-style: none; padding: 0 0 10px; max-height: 190px; overflow-y: auto; font-size: 14px; }
-#songlist li { display: flex; align-items: center; gap: 8px; padding: 3px 0; } #songlist .empty { color: var(--dim); display: block; }
+#songlist li { display: flex; align-items: center; gap: 8px; padding: 3px 0; } #songhint { color: var(--dim); font-size: 13px; padding-bottom: 10px; }
 #songlist b { width: 12px; text-align: right; } #songlist .what { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #songlist small { color: var(--dim); font-size: 13px; }
 #machine #songlist button:not(.tiny) { padding: 2px 10px; font-size: 13px; }
 #foot { border-top: 2px solid var(--line); padding-top: 12px; } #sync { width: 100%; font-size: 18px; padding: 10px; }
@@ -110,4 +115,4 @@ dialog::backdrop { background: rgb(23 19 15 / .6); } dialog p { margin-top: 10px
 #keylist th { font: 700 14px/1.45 var(--display); width: 36%; } #keylist .pages th { width: 14%; } #keylist .pages tr:first-child td { font: 700 14px/1.45 var(--display); }
 dialog button[value=go] { background: var(--orange); }
 @media (max-width: 860px) { #keylist { columns: 1; } #keys form { padding: 16px; } main { grid-template-columns: minmax(0, 1fr); padding: 0 14px; } #machine { position: static; max-height: none; order: -1; } #slots { max-height: 300px; } header { flex-wrap: wrap; padding: 8px 14px 4px; gap: 2px 10px; } h1 { font-size: 26px; } h1 img { width: 34px; height: 34px; } #lang { margin-left: auto; } nav { order: 3; flex-basis: 100%; margin: 0; } nav a { padding: 5px 9px; } #lead { padding: 12px 14px 4px; } footer { padding: 24px 14px; } #kinds { order: 3; flex-basis: 100%; } #find { flex: 1; } #library { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; } }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } .head { animation: none; } }

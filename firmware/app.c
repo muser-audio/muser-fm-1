@@ -128,11 +128,13 @@ static void load(int32_t n, int32_t of, const kept_sound *was)       /* to where
             if (p->fx[i].type != MS_X_CHORUS)
                 fx_at[p->fx[i].type == MS_X_REVERB] = i;
         for (i = 0; was && i < 2u; i++)
-            fx.mix[fx_at[i]] = (float)(was->percent[MS_MACRO + i] < 100u ? was->percent[MS_MACRO + i] : 100u) * 0.01f;
+            if (was->percent[MS_MACRO + i] <= 100u)
+                fx.mix[fx_at[i]] = (float)was->percent[MS_MACRO + i] * 0.01f;
     }
     tw_apply(&tweak, &loaded, &synth, fx_of == hand ? &fx : 0);
     for (i = 0; was && i < MS_MACRO; i++)
-        synth.macro[i] = (float)(was->percent[i] < 100u ? was->percent[i] : 100u) * 0.01f;
+        if (was->percent[i] <= 100u)
+            synth.macro[i] = (float)was->percent[i] * 0.01f;
     sound_of[hand] = sound = n;
     fresh = 1;
 }
@@ -201,10 +203,13 @@ static void render(float *lr, uint32_t n)
 /* everything turned up can be more than the chip manages: then there is a note less at once until a sound is chosen again, rather than gaps */
 static void shed(void)
 {
-    static uint32_t wait;
+    static uint32_t wait, late;
+    uint32_t cpu = plat_cpu_pct(), x = plat_xruns();
+    int missed = x != late && cpu > 70u;     /* below that it was not the notes */
+    late = x;
     if (wait) {
         wait--;
-    } else if (plat_cpu_pct() > 92u) {
+    } else if (missed || cpu > (player.loop.state ? 84u : 92u)) {    /* a loop's sounds strike together: single blocks go further over the average */
         ms_shed(&voices);
         wait = 12;                           /* the load is an average over 16 blocks */
     }

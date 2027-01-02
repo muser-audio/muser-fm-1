@@ -5,7 +5,7 @@
 
 #define SONG_SOUNDS 4
 #define SONG_MAGIC 0x31474E53u   /* SNG1 */
-typedef struct { uint32_t id; int8_t by[TW_N]; uint8_t percent[MS_MACRO + 2]; } kept_sound;      /* id: FNV-1a of owner/name, 0 none; its settings in clicks; macros, delay, reverb */
+typedef struct { uint32_t id; int8_t by[TW_N]; uint8_t percent[MS_MACRO + 2]; } kept_sound;      /* id: FNV-1a of owner/name, 0 none; its settings in clicks; macros, delay, reverb, over 100: the sound's own */
 typedef struct {
     uint32_t magic;
     uint16_t length, notes;      /* ticks, LOOP_BEAT to a beat */

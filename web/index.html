@@ -27,7 +27,7 @@
 <main>
   <section id="shelf" aria-labelledby="shelf-h">
     <div class="bar">
-      <h2 id="shelf-h" data-t="shelf"></h2>
+      <h2 id="shelf-h"><button id="tabsounds" type="button" data-t="shelf"></button><button id="tabloops" type="button" data-t="songs"></button></h2>
       <div id="kinds" role="group"></div>
       <input id="find" type="search" autocomplete="off">
     </div>
@@ -61,6 +61,7 @@
     <div id="songs" hidden>
       <div class="bar"><h3 data-t="songs"></h3><button id="songsread" class="quiet" type="button" data-t="songsread"></button></div>
       <ul id="songlist"></ul>
+      <p id="songhint" data-t="songhint"></p>
     </div>
     <div id="foot">
       <button id="sync" type="button" disabled></button>
