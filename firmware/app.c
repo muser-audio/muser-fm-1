@@ -1,12 +1,13 @@
 /* muser on the FM-1: the keys and MIDI play the sounds of the bank in the data area (bank.sh makes it, a computer sends it); PRESET picks one, K1..K4 turn its macros,
  * ALGO its delay, SELECT its reverb, OCT-/OCT+ move the keys. ENV, EDIT, LFO, FX, ARP, GLO and SEQ give K1..K4 other jobs until they are pressed again.
- * REC and PLAY: the loop (engine/msloop.c). */
+ * REC and PLAY: the loop (engine/msloop.c); SEQ held, and the white keys keep and open eight of them. */
 #include "msplay.h"
 #include "mstweak.h"
+#include "mssong.h"
 #include "msart.h"
 #include "tables.h"                          /* TABLES[]: the wavetables in the firmware */
 
-#define SOUNDS 4u                            /* at once: the one the keys play and those of the loop */
+#define SOUNDS ((uint32_t)SONG_SOUNDS)                            /* at once: the one the keys play and those of the loop */
 static msynth synths[SOUNDS];
 static ms_room voices;
 static msfx fx PLAT_POOL;
@@ -31,7 +32,6 @@ static volatile uint8_t retune, reload, instead;      /* instead: another sound 
 
 /* what SAVE keeps, in the store of the platform: for each sound what was turned, and what is the same for all sounds */
 #define KEPT 120u
-typedef struct { uint32_t id; int8_t by[TW_N]; uint8_t percent[MS_MACRO + 2]; } kept_sound;      /* id: id_of(); macros, delay, reverb */
 static struct { uint32_t magic, n, favourite[16]; play_set play; kept_sound kept[KEPT]; } user;
 #define USER_MAGIC 0x3155534Du
 _Static_assert(sizeof user <= PLAT_STORE_MAX, "one object of the store");
@@ -52,9 +52,27 @@ static kept_sound *kept(uint32_t id)
     return 0;
 }
 
+/* the songs: in the flash above the update's staging, which neither an update nor a bank touches. Bytes 0xF00..0xF07 of a sector there stay empty (plat.h) */
+#define SONGS 8u
+static plat_file_t song_file(uint32_t i)
+{
+    plat_file_t f = {PLAT_XDATA1_LO + 0x2000u * i, PLAT_XDATA1_LO + 0x2000u * i + 0x1000u, 0x1000u};
+    return f;
+}
+#define SONG_ROOM (0xF00u - PLAT_FILE_HEAD)
+_Static_assert(SONG_BYTES <= SONG_ROOM && PLAT_XDATA1_LO + 0x2000u * SONGS <= PLAT_XDATA1_HI, "songs fit");
+static const song_head *song_at(uint32_t i)  /* 0: none there */
+{
+    plat_file_t f = song_file(i);
+    int n = plat_file_size(&f);
+    const void *p = plat_file_data(&f);
+    return n > 0 && song_ok(p, (uint32_t)n) ? p : 0;
+}
+
 /* notes from the keys go to the audio interrupt through a ring: it alone touches the voices */
 static volatile uint16_t ring[32];           /* key << 8 | velocity, 0 = released */
 static volatile uint32_t ring_in, ring_out;
+static volatile uint8_t song_asked;          /* 11..18: keep the loop, 21..28: open one (CC 102); by the main loop */
 static volatile uint8_t quiet, asked;        /* asked: a computer wants the load (CC 119) */
 static volatile float peak;                  /* the loudest since the picture last asked */
 static volatile uint8_t last_note, fresh;    /* fresh: a note the screen has not shown */
@@ -84,15 +102,14 @@ static void silence(void)
     loop_stop(&player, synths);
     play_clear(&player);
 }
-static void load(int32_t n, int32_t of)      /* to where the keys play */
+static void load(int32_t n, int32_t of, const kept_sound *was)       /* to where the keys play; was: as it is to be set, 0: as SAVE kept it */
 {
     ms_patch *p = &loaded.p;
-    const kept_sound *was = 0;
     uint32_t i, hand = player.loop.hand, others = 0;
     *p = NONE;
     if (n < of) {
         ms_bank_load(bank, (uint32_t)n, TABLES, N_TABLES, &loaded);
-        was = kept(id_of(p->id));
+        was = was ? was : kept(id_of(p->id));
     }
     for (i = 0; i < TW_N; i++)
         tweak.by[i] = was ? was->by[i] : 0;
@@ -100,6 +117,7 @@ static void load(int32_t n, int32_t of)      /* to where the keys play */
     ms_init(&synth, p);
     for (i = 0; i < SOUNDS; i++)
         others |= i != hand && loop_has(&player.loop, i);
+    was = n < of ? was : 0;
     if (!others || fx_of == hand) {
         fx_of = (uint8_t)hand;
         msfx_init(&fx, p->fx, p->n_fx);
@@ -127,7 +145,7 @@ static void change(int32_t n)
             to = i;
     play_hand(&player, synths, to);
     if (!there) {
-        load(n, nsounds);
+        load(n, nsounds, 0);
         return;
     }
     sound = n;
@@ -153,6 +171,8 @@ static void midi_in(void)
             fx.mix[fx_at[a == 91u]] = (float)b / 127.0f;
         else if (st == 0xB0u && a == 102u && b <= LOOP_CLEAR)
             player.loop.ask = (uint8_t)b;
+        else if (st == 0xB0u && a == 102u)
+            song_asked = (uint8_t)b;
         else if (st == 0xB0u && a == 119u)
             asked = 1;
         else if (st == 0xB0u && (a == 120u || a == 123u))
@@ -230,7 +250,7 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         change(next);
     if (reload) {
         reload = retune = 0;
-        load(sound, nsounds);
+        load(sound, nsounds, 0);
     }
     if (retune) {
         retune = 0;
@@ -284,10 +304,11 @@ static struct {
     uint8_t page, painted;                   /* PAGE_..: the one asked for, the one on the screen */
     uint8_t loop;                            /* its state, as last told */
     uint8_t arp;                             /* the mode ARP held turns on again */
+    uint8_t songs;                           /* the keys pick a song, not a sound */
     uint8_t held;                            /* the button that is down has done its work already */
     uint32_t since, mute, key_since;         /* when it went down; keys that pick a favourite, and when the last one did */
 } ui;
-enum { PAGE_NONE, PAGE_ENV, PAGE_EDIT, PAGE_LFO, PAGE_FX, PAGE_ARP, PAGE_GLO, PAGE_INFO, PAGE_SEL, PAGE_LOOP };
+enum { PAGE_NONE, PAGE_ENV, PAGE_EDIT, PAGE_LFO, PAGE_FX, PAGE_ARP, PAGE_GLO, PAGE_INFO, PAGE_SEL, PAGE_LOOP, PAGE_SONGS };
 #define NO_VALUE INT32_MIN
 
 /* the picture of the sound (msart.h), for those that have one */
@@ -321,7 +342,7 @@ static void bank_open(void)
     bank = plat_file_data(&BANK);
     n = bytes > 0 ? ms_bank_sounds(bank, (uint32_t)bytes, TABLES, N_TABLES) : 0;
     next = 0;
-    load(0, (int32_t)n);                     /* the first sound in place before the interrupt may play it */
+    load(0, (int32_t)n, 0);                    /* the first sound in place before the interrupt may play it */
     nsounds = (int32_t)n;
     to_range();
 }
@@ -334,7 +355,7 @@ static void none(void)                       /* no sound anywhere, and no loop: 
     ms_open(&voices, synths, SOUNDS);
     for (i = SOUNDS; i--;) {
         player.loop.hand = (uint8_t)i;
-        load(0, 0);
+        load(0, 0, 0);
     }
 }
 static void bank_close(void)                 /* nothing may read the bank while the flash changes */
@@ -400,9 +421,19 @@ static void forget(uint32_t i)
     for (user.n--; i < user.n; i++)
         user.kept[i] = user.kept[i + 1];
 }
+static void as_it_is(kept_sound *k, uint32_t i, uint32_t added)      /* sound i as it is turned now */
+{
+    uint32_t j;
+    k->id = id_of(all_loaded[i].p.id);
+    for (j = 0; j < TW_N; j++)
+        k->by[j] = all_tweaks[i].by[j];
+    for (j = 0; j < MS_MACRO + 2u; j++)
+        if (j < MS_MACRO || fx_of == i || added)     /* else its own, kept before */
+            k->percent[j] = (uint8_t)percent(j < MS_MACRO ? synths[i].macro[j] : fx.mix[fx_at[j - MS_MACRO]]);
+}
 static void save(void)
 {
-    uint32_t id = id_of(loaded.p.id), i, added = 0;
+    uint32_t id = id_of(loaded.p.id), added = 0;
     kept_sound *k = kept(id);
     if (!k) {
         added = 1;
@@ -410,12 +441,7 @@ static void save(void)
             forget(0);
         k = &user.kept[user.n++];
     }
-    k->id = id;
-    for (i = 0; i < TW_N; i++)
-        k->by[i] = tweak.by[i];
-    for (i = 0; i < MS_MACRO + 2u; i++)
-        if (i < MS_MACRO || fx_of == player.loop.hand || added)      /* else its own, kept before */
-            k->percent[i] = (uint8_t)percent(i < MS_MACRO ? synth.macro[i] : fx.mix[fx_at[i - MS_MACRO]]);
+    as_it_is(k, player.loop.hand, added);
     user.play = player.set;
     keep("SAVED");
 }
@@ -430,15 +456,109 @@ static void as_made(void)                    /* the sound as it came */
     }
     reload = 1;
 }
-static int32_t favourite(uint32_t i)         /* the sound on a white key: the one kept there, or as many sounds into the bank; -1: none */
+static int32_t find_sound(uint32_t id)       /* in the bank; -1: not there */
 {
     int32_t n;
-    if (!user.favourite[i])
-        return (int32_t)i < nsounds ? (int32_t)i : -1;
     for (n = 0; n < nsounds; n++)
-        if (id_of(ms_bank_id(bank, (uint32_t)n)) == user.favourite[i])
+        if (id_of(ms_bank_id(bank, (uint32_t)n)) == id)
             return n;
     return -1;
+}
+static uint32_t crc(uint32_t c, const void *from, uint32_t n)        /* zlib's */
+{
+    const uint8_t *b = from;
+    uint32_t k;
+    for (c = ~c; n--; )
+        for (c ^= *b++, k = 0; k < 8u; k++)
+            c = c >> 1 ^ (c & 1u ? 0xEDB88320u : 0u);
+    return ~c;
+}
+static void song_keep(uint32_t at)
+{
+    const ms_loop *l = &player.loop;
+    const plat_file_t f = song_file(at);
+    song_head h = {.magic = SONG_MAGIC, .tempo = player.set.tempo, .grid = l->grid, .effects = fx_of, .hand = l->hand};
+    song_note e[16];
+    uint32_t i, sum, to = sizeof h, bad;
+    if (l->state == LOOP_FIRST || l->state == LOOP_ARMED || !l->n) {
+        tell("NO LOOP", NO_VALUE);
+        return;
+    }
+    h.length = (uint16_t)l->length;
+    h.notes = (uint16_t)l->n;
+    for (i = 0; i < SOUNDS; i++)
+        if (i == fx_of || loop_has(l, i))
+            as_it_is(&h.sound[i], i, 1);
+    sum = crc(0, &h, sizeof h);
+    bad = plat_file_begin(&f, sizeof h + h.notes * sizeof *e) || plat_file_write(&f, 0, &h, sizeof h);
+    for (i = 0; i < h.notes && !bad; i++) {
+        const loop_note *q = &l->note[i];
+        song_note *x = &e[i % 16u];
+        x->at = (uint16_t)(q->at < h.length ? q->at : h.length - 1u);
+        x->length = q->length ? q->length : 1u;      /* its key is still down */
+        x->note = q->note;
+        x->velocity = q->velocity;
+        x->layer = q->layer;
+        x->sound = q->sound;
+        if (i % 16u == 15u || i + 1u == h.notes) {
+            uint32_t n = (i % 16u + 1u) * sizeof *e;
+            sum = crc(sum, e, n);
+            bad = (uint32_t)(plat_file_write(&f, to, e, n) != 0);
+            to += n;
+        }
+    }
+    tell(bad || plat_file_commit(&f, to, sum) ? "NOT KEPT" : "LOOP KEPT", NO_VALUE);
+}
+static void song_open(uint32_t at)
+{
+    const song_head *h = song_at(at);
+    const song_note *e = (const void *)(h + 1);
+    ms_loop *l = &player.loop;
+    int32_t all = nsounds, in[SONG_SOUNDS], first = -1;
+    uint32_t i, lost = 0;
+    if (!h) {
+        tell("EMPTY", NO_VALUE);
+        return;
+    }
+    for (i = 0; i < SOUNDS; i++) {
+        in[i] = h->sound[i].id ? find_sound(h->sound[i].id) : -1;
+        lost |= h->sound[i].id && in[i] < 0;
+    }
+    nsounds = 0;                             /* the audio interrupt keeps away meanwhile */
+    none();
+    for (i = 0; i < h->notes; i++)
+        if (in[e[i].sound] >= 0) {
+            const loop_note x = {.at = e[i].at, .length = e[i].length, .note = e[i].note, .velocity = e[i].velocity, .layer = e[i].layer, .sound = e[i].sound & 15u};
+            l->note[l->n++] = x;
+        }
+    l->length = h->length;
+    l->grid = h->grid;
+    player.set.tempo = h->tempo;
+    fx_of = h->effects;
+    for (i = 1; i <= SOUNDS; i++) {          /* the one at the keys last */
+        uint32_t k = (h->hand + i) % SOUNDS;
+        if (in[k] >= 0) {
+            l->hand = (uint8_t)k;
+            load(first = in[k], all, &h->sound[k]);
+        }
+    }
+    if (first < 0)
+        load(first = 0, all, 0);
+    next = first;
+    if (l->n) {
+        l->state = LOOP_STOPPED;
+        l->ask = LOOP_PLAY;
+    }
+    ui.loop = LOOP_PLAYING;                  /* not told: */
+    to_range();
+    nsounds = all;
+    tell(lost ? "SOUNDS MISSING" : "LOOP", lost ? NO_VALUE : (int32_t)at + 1);
+}
+static int32_t favourite(uint32_t i)         /* the sound on a white key: the one kept there, or as many sounds into the bank; -1: none */
+{
+    if (!user.favourite[i])
+        return (int32_t)i < nsounds ? (int32_t)i : -1;
+    return find_sound(user.favourite[i]);
 }
 static int32_t white(uint32_t k)             /* which white key it is, from the left; -1: a black one */
 {
@@ -463,10 +583,10 @@ static int pressed(uint32_t b, uint32_t btn, uint32_t now, uint32_t ms)
 }
 static void buttons(uint32_t btn, uint32_t now)
 {
-    static const uint8_t PAGE[6] = {B_ENV, B_EDIT, B_LFO, B_FX, B_GLO, B_SEQ}, OPENS[6] = {PAGE_ENV, PAGE_EDIT, PAGE_LFO, PAGE_FX, PAGE_GLO, PAGE_LOOP};
+    static const uint8_t PAGE[5] = {B_ENV, B_EDIT, B_LFO, B_FX, B_GLO}, OPENS[5] = {PAGE_ENV, PAGE_EDIT, PAGE_LFO, PAGE_FX, PAGE_GLO};
     uint32_t i, page = ui.page;
     int how;
-    for (i = 0; i < 6u; i++)
+    for (i = 0; i < 5u; i++)
         if (btn & ~ui.btn & 1u << PAGE[i])
             page = page == OPENS[i] ? PAGE_NONE : OPENS[i];
     if ((how = pressed(B_ARP, btn, now, 500)) == 1) {
@@ -487,6 +607,10 @@ static void buttons(uint32_t btn, uint32_t now)
         else
             as_made();
     }
+    if ((how = pressed(B_SEQ, btn, now, 350)) == 1)
+        page = page == PAGE_LOOP ? PAGE_NONE : PAGE_LOOP;
+    else if (how)
+        ui.redraw = 1;                       /* the songs, as long as it is down */
     if (nsounds && (how = pressed(B_REC, btn, now, 800)))
         player.loop.ask = how == 1 ? LOOP_REC : LOOP_UNDO;
     if (nsounds && btn & ~ui.btn & 1u << B_PLAY) {       /* at once: it is played to */
@@ -562,7 +686,8 @@ static void lights(uint32_t btn, uint32_t keys)
     if (ui.octave)
         btn |= 1u << (ui.octave > 0 ? B_OCTUP : B_OCTDN);
     for (k = 0; k < NKEYS; k++)
-        if (btn >> B_SEL & 1u ? white(k) >= 0 && favourite((uint32_t)white(k)) >= 0
+        if (btn >> B_SEQ & 1u ? white(k) >= 0 && white(k) < (int32_t)SONGS && song_at((uint32_t)white(k))
+            : btn >> B_SEL & 1u ? white(k) >= 0 && favourite((uint32_t)white(k)) >= 0
                               : player.set.scale && PLAY_SCALE[player.set.scale] >> ((uint32_t)(65 + (int32_t)k + 12 * ui.octave - player.set.key) % 12u) & 1u)
             dim |= 1u << k;
     btn &= ~(1u << B_PLAY);                  /* its red one; the green one glows when there is a loop */
@@ -580,19 +705,25 @@ static void input(void)
     keys = touch_keys();
     buttons(btn, now);
     instead = ui.page == PAGE_LOOP;
-    if ((btn ^ ui.btn) >> B_SEL & 1u)
+    if ((btn ^ ui.btn) & (1u << B_SEL | 1u << B_SEQ))
         ui.redraw = 1;
     for (k = 0; k < NKEYS; k++) {            /* key 0 is F3, MIDI 53 */
         uint32_t bit = 1u << k, v;
-        if (ui.mute & keys & bit && nsounds && white(k) >= 0 && ui.key_since && now - ui.key_since >= 800u) {      /* with SEL, and held: this sound goes there */
+        if (ui.mute & keys & bit && nsounds && white(k) >= 0 && ui.key_since && now - ui.key_since >= 800u) {      /* with SEL or SEQ, and held: this sound, or the loop, goes there */
             ui.key_since = 0;
-            user.favourite[white(k)] = id_of(loaded.p.id);
-            keep("KEPT");
+            if (!ui.songs) {
+                user.favourite[white(k)] = id_of(loaded.p.id);
+                keep("KEPT");
+            } else if (white(k) < (int32_t)SONGS) {
+                song_keep((uint32_t)white(k));
+            }
         }
         if (!((keys ^ ui.keys) & bit))
             continue;
         ui.redraw = 1;
-        if (keys & bit && btn >> B_SEL & 1u) {
+        if (keys & bit && btn & (1u << B_SEL | 1u << B_SEQ)) {
+            ui.songs = btn >> B_SEQ & 1u;
+            ui.held |= ui.songs;             /* SEQ has done its work */
             ui.mute |= bit;
             ui.key_since = now ? now : 1u;
         } else if (keys & bit) {
@@ -602,7 +733,11 @@ static void input(void)
             plat_midi_send(0x09u | 0x90u << 8 | (uint32_t)ui.note[k] << 16 | (v ? v : 1u) << 24, TO_USB);
         } else if (ui.mute & bit) {
             ui.mute &= ~bit;
-            if (ui.key_since && white(k) >= 0 && (e = favourite((uint32_t)white(k))) >= 0)
+            if (!ui.key_since || !nsounds || white(k) < 0)
+                continue;
+            if (ui.songs && white(k) < (int32_t)SONGS)
+                song_open((uint32_t)white(k));
+            else if (!ui.songs && (e = favourite((uint32_t)white(k))) >= 0)
                 next = e;
         } else {
             play(ui.note[k], 0);
@@ -693,6 +828,39 @@ static void draw_sel(void)                   /* the favourites, as the white key
             }
         }
         cv_blit(0, (int)(row * 30u));
+        input();
+    }
+}
+static void draw_songs(void)
+{
+    char t[40], *d;
+    uint32_t i, k, n;
+    for (i = 0; i < SONGS; i++) {
+        const song_head *h = song_at(i);
+        cv_begin(240, 30, C_BLACK);
+        put_int(t, (int32_t)i + 1);
+        cv_text(8, 9, &FONT_XS, t, h ? C_HI : C_GRAY);
+        if (h) {
+            put(put_int(put(put_int(t, h->length / LOOP_BAR), " X "), h->tempo), "");
+            cv_text(26, 9, &FONT_XS, t, C_GRAY);
+            for (*(d = t) = 0, k = 0; k < SOUNDS; k++) {             /* the names, as many as there is room for */
+                int32_t at = h->sound[k].id ? find_sound(h->sound[k].id) : -1;
+                const char *name = at < 0 ? h->sound[k].id ? "?" : "" : ms_bank_name(bank, (uint32_t)at);
+                if (*name && d > t)
+                    *d++ = ' ', *d = 0;
+                for (n = 0; name[n] && d < t + sizeof t - 2; n++) {
+                    d[0] = name[n];
+                    d[1] = 0;
+                    if (text_w(&FONT_XS, t) > 160) {
+                        *d = 0;
+                        break;
+                    }
+                    d++;
+                }
+            }
+            cv_text(74, 9, &FONT_XS, t, C_WHITE);
+        }
+        cv_blit(0, (int)(i * 30u));
         input();
     }
 }
@@ -867,6 +1035,14 @@ void app_frame(void)
     ann_tick(now);
     if (cpu > ui.peak)
         ui.peak = cpu;
+    if (song_asked && nsounds) {
+        uint32_t what = song_asked / 10u, at = song_asked % 10u - 1u;
+        song_asked = 0;
+        if (at < SONGS && what == 1u)
+            song_keep(at);
+        else if (at < SONGS && what == 2u)
+            song_open(at);
+    }
     if (asked) {                             /* answered as CC 117, the second core's stack used in 64 bytes (0: that core is off), CC 119, the load in %, and CC 118, the xruns (to 127) */
         uint32_t deep = plat_cpu2_on() ? plat_cpu2_stack() / 64u : 0;
         asked = 0;
@@ -877,13 +1053,13 @@ void app_frame(void)
     }
     if (ui.dark)
         return;
-    page = nsounds && ui.btn >> B_SEL & 1u ? PAGE_SEL : ui.page;
+    page = nsounds && ui.btn >> B_SEL & 1u ? PAGE_SEL : nsounds && ui.btn >> B_SEQ & 1u && ui.held ? PAGE_SONGS : ui.page;
     if (!page && synth.p->art && nsounds) {
         ui.painted = PAGE_NONE;
         draw_art(synth.p->art, now);
         return;
     }
-    if (shown_art || (page == PAGE_SEL) != (ui.painted == PAGE_SEL)) {
+    if (shown_art || (page != ui.painted && (page == PAGE_SEL || page == PAGE_SONGS || ui.painted == PAGE_SEL || ui.painted == PAGE_SONGS))) {
         lcd_fill(0, 0, 240, 240, C_BLACK);
         shown_art = 0;
         ui.redraw = 1;
@@ -894,41 +1070,62 @@ void app_frame(void)
         ui.shown = now;
         if (page == PAGE_SEL)
             draw_sel();
+        else if (page == PAGE_SONGS)
+            draw_songs();
         else
             draw(now);
     }
 }
 
-/* ---- the bank as a file for the computer (third_party/fm1-base/tools/fm1_companion.py put sounds.bank) ---- */
+/* ---- the bank as a file for the computer (third_party/fm1-base/tools/fm1_companion.py put sounds.bank), and after it the songs ---- */
+static plat_file_t file_at(uint32_t i) { return i ? song_file(i - 1u) : BANK; }
 int app_file(uint32_t i, plat_file_info_t *f)
 {
-    int n = plat_file_size(&BANK);
-    if (i)
+    static const char NAME[SONGS + 1u][12] = {"sounds.bank", "loop-1.song", "loop-2.song", "loop-3.song", "loop-4.song", "loop-5.song", "loop-6.song", "loop-7.song", "loop-8.song"};
+    const plat_file_t at = file_at(i);
+    int n;
+    if (i > SONGS)
         return -1;
-    f->name = "sounds.bank";
-    f->kind = PLAT_FK_BANK;
-    f->flags = PLAT_FF_READ | PLAT_FF_WRITE;
+    n = plat_file_size(&at);
+    f->name = NAME[i];
+    f->kind = i ? PLAT_FK_PATTERN : PLAT_FK_BANK;
+    f->flags = PLAT_FF_READ | PLAT_FF_WRITE | (i ? PLAT_FF_DELETE : 0u);
     f->size = n < 0 ? 0u : (uint32_t)n;
-    f->room = APP_BANK_BYTES - PLAT_FILE_HEAD;
+    f->room = i ? SONG_ROOM : APP_BANK_BYTES - PLAT_FILE_HEAD;
     return 0;
 }
-int app_file_read(uint32_t i, uint32_t off, uint8_t *dst, uint32_t n) { return i ? -1 : plat_file_read(&BANK, off, dst, n); }
+int app_file_read(uint32_t i, uint32_t off, uint8_t *dst, uint32_t n)
+{
+    const plat_file_t f = file_at(i);
+    return i > SONGS ? -1 : plat_file_read(&f, off, dst, n);
+}
 int app_file_begin(uint32_t i, uint32_t size)
 {
-    if (i)
+    const plat_file_t f = file_at(i);
+    if (i > SONGS || (i && size > SONG_ROOM))
         return -1;
-    bank_close();
-    return plat_file_begin(&BANK, size);
+    if (!i)
+        bank_close();
+    return plat_file_begin(&f, size);
 }
-int app_file_write(uint32_t i, uint32_t off, const uint8_t *src, uint32_t n) { return i ? -1 : plat_file_write(&BANK, off, src, n); }
+int app_file_write(uint32_t i, uint32_t off, const uint8_t *src, uint32_t n)
+{
+    const plat_file_t f = file_at(i);
+    return i > SONGS || (i && off + n > SONG_ROOM) ? -1 : plat_file_write(&f, off, src, n);
+}
 int app_file_commit(uint32_t i, uint32_t size, uint32_t crc)
 {
-    int rc = i ? -1 : plat_file_commit(&BANK, size, crc);
-    if (!rc)
+    const plat_file_t f = file_at(i);
+    int rc = i > SONGS ? -1 : plat_file_commit(&f, size, crc);
+    if (!rc && !i)
         bank_open();
     return rc;
 }
-int app_file_delete(uint32_t i) { (void)i; return -1; }
+int app_file_delete(uint32_t i)
+{
+    const plat_file_t f = file_at(i);
+    return !i || i > SONGS ? -1 : plat_file_delete(&f);
+}
 int app_file_busy(void) { return 0; }        /* a new bank stops the sound itself */
 
 #ifdef PLAT_HOST
@@ -960,6 +1157,9 @@ int app_expect(const char *what, int *got)
         *got = player.set.mode;
     else if (!strcmp(what, "loop"))
         *got = player.loop.state;
+    else if (!strcmp(what, "songs"))
+        for (*got = 0, i = 0; i < SONGS; i++)
+            *got += song_at(i) != 0;
     else if (!strcmp(what, "loop_notes"))
         *got = (int)player.loop.n;
     else if (!strcmp(what, "loop_bars"))

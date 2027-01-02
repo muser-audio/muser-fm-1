@@ -1,4 +1,5 @@
 #include "msplay.h"
+#include "mssong.h"
 
 enum { OPEN = 1, SKIP = 2 };     /* of a loop_note: its key is still down; it has just been played by hand, so not at the next pass over its place */
 static const uint8_t GRID[LOOP_GRIDS] = {1, 48, 32, 24, 16, 12};
@@ -223,4 +224,18 @@ void loop_tick(ms_play *p, msynth *s, uint32_t frames)
         return;
     for (l->part += (float)frames * (float)p->was.tempo * ((float)LOOP_BEAT / (60.0f * MS_RATE)); l->part >= 1.0f; l->part -= 1.0f)
         tick(p, s);
+}
+
+int song_ok(const void *data, uint32_t bytes)
+{
+    const song_head *h = data;
+    const song_note *e = (const void *)(h + 1);
+    uint32_t i;
+    if (!data || bytes < sizeof *h || h->magic != SONG_MAGIC || !h->notes || h->notes > LOOP_NOTES || bytes != sizeof *h + h->notes * sizeof *e ||
+        !h->length || h->length % LOOP_BAR || h->length > LOOP_BARS * LOOP_BAR || h->tempo < 40 || h->tempo > 240 || h->grid >= LOOP_GRIDS || h->effects >= SONG_SOUNDS || h->hand >= SONG_SOUNDS)
+        return 0;
+    for (i = 0; i < h->notes; i++)
+        if (e[i].at >= h->length || !e[i].length || e[i].length > h->length || e[i].note > 127 || !e[i].velocity || e[i].velocity > 127 || e[i].sound >= SONG_SOUNDS || !h->sound[e[i].sound].id)
+            return 0;
+    return 1;
 }

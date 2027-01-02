@@ -3,6 +3,7 @@ import { Updater } from "./lib/fm1ota.js";
 import { productOf, logicalImage, checkUfw, sha256hex } from "./lib/fm1pkg.js";
 import { findCompanions, Companion, crc32 } from "./lib/companion/companion.js";
 import { parse, compose, measure, MAX_SOUNDS } from "./bank.js";
+import { idOf, parseSong, toMidi } from "./song.js";
 
 const TEXT = {
   zh: { lead: "先装引擎，再插音色。挑你要的，放进 FM-1，随时换。", other: "English", shelf: "音色库", machine: "你的 FM-1", connect: "连接 FM-1", install: "安装引擎",
@@ -15,7 +16,8 @@ const TEXT = {
     reading: "正在读取 FM-1 里的音色…", ready: "已连接，里面有 {n} 个音色。", fresh: "引擎已就绪，还没有音色。我们先放了一组，改好后点同步。", kept: "引擎已就绪，还没有音色。你上次选的已经放回来了，点同步即可。", sending: "正在写入，别拔线…", sent: "完成，可以弹了。", gone: "FM-1 断开了。插好后再点连接。",
     fetching: "正在下载…", verify: "FM-1 正在检查安装包…", loading: "正在切换到更新模式…", write: "正在写入引擎，别拔线、别关机…", reboot: "FM-1 正在重启…", installed: "引擎装好了。", failed: "出错了：{why}", retry: "中途停止了。重新插线，再点一次安装引擎，会接着装完。",
     confirmH: "安装 muser 引擎", confirm1: "它会替换 FM-1 现在的固件。原来固件里保存的音色和工程可能会丢失，需要的话请先用那个固件自己的工具备份。", confirm2: "安装大约需要一分钟。完成前不要拔线、关机或关闭页面。", cancel: "取消",
-    risk: "这是第三方固件，与 M-VAVE 无关，风险自负。只适用于 FM-1。", stock: "恢复官方固件", again: "重新安装引擎", buttons: "按键说明", credit: "源代码和许可证", unknown: "不在音色库里", sets: "组合", inside: "FM-1 里的", setname: "给现在这组起个名字", setsave: "存为组合", setover: "覆盖", setdel: "删除组合", sure: "删除组合“{name}”？里面的音色不会从音色库或 FM-1 里消失。", edited: "已连接，里面有 {n} 个音色。你上次没同步的改动还留着；想看机器里现在的，点“FM-1 里的”。" },
+    risk: "这是第三方固件，与 M-VAVE 无关，风险自负。只适用于 FM-1。", stock: "恢复官方固件", again: "重新安装引擎", buttons: "按键说明", credit: "源代码和许可证", unknown: "不在音色库里", sets: "组合", inside: "FM-1 里的", setname: "给现在这组起个名字", setsave: "存为组合", setover: "覆盖", setdel: "删除组合", sure: "删除组合“{name}”？里面的音色不会从音色库或 FM-1 里消失。", edited: "已连接，里面有 {n} 个音色。你上次没同步的改动还留着；想看机器里现在的，点“FM-1 里的”。",
+    songs: "循环", songsread: "重新读取", nosongs: "还没有保存的循环。在 FM-1 上录好后，按住 SEQ，再按住一个白键，就存下了。", bars: "{n} 小节 · {tempo} BPM", midi: "下载 MIDI", songdel: "删除循环", surely: "从 FM-1 里删除循环 {n}？删掉就找不回来了。", lost: "未知音色" },
   en: { lead: "Put the engine in first, then plug in sounds. Pick the ones you want and swap them whenever you like.", other: "中文", shelf: "Library", machine: "Your FM-1", connect: "Connect FM-1", install: "Install engine",
     find: "Find a sound", all: "All", pad: "Pads", bass: "Basses", lead_: "Leads", keys: "Keys", pluck: "Plucks", bell: "Bells", bow: "Bowed", wind: "Winds", voice: "Voices", drum: "Drums", fx: "Effects", more: "{n} more",
     put: "Plug in", out: "Take out", listen: "Listen", stop: "Stop", up: "Move up", down: "Move down", starter: "Starter set", clear: "Take all out",
@@ -26,7 +28,8 @@ const TEXT = {
     reading: "Reading the sounds in the FM-1…", ready: "Connected, with {n} sounds in it.", fresh: "The engine is ready, with no sounds yet. Here is a set to start with: change it, then sync.", kept: "The engine is ready, with no sounds yet. Your last choice is back: press sync.", sending: "Writing. Don't unplug it…", sent: "Done. Play!", gone: "The FM-1 was disconnected. Plug it in and press Connect.",
     fetching: "Downloading…", verify: "The FM-1 checks the package…", loading: "Switching to update mode…", write: "Writing the engine. Don't unplug it or switch it off…", reboot: "The FM-1 restarts…", installed: "The engine is installed.", failed: "That went wrong: {why}", retry: "It stopped halfway. Replug the cable and press Install engine again: it goes on from there.",
     confirmH: "Install the muser engine", confirm1: "It replaces the firmware in the FM-1. Sounds and projects saved by that firmware may be lost: back them up with its own tools first if you need them.", confirm2: "It takes about a minute. Until it is done, don't unplug the FM-1, switch it off or close the page.", cancel: "Cancel",
-    risk: "Community firmware, not by M-VAVE, at your own risk. Only for the FM-1.", stock: "Back to the official firmware", again: "Install the engine again", buttons: "What the buttons do", credit: "Source and licences", unknown: "not in the library", sets: "Sets", inside: "In the FM-1", setname: "Name this set", setsave: "Save as a set", setover: "Replace", setdel: "Delete the set", sure: "Delete the set “{name}”? Its sounds stay in the library and in the FM-1.", edited: "Connected, with {n} sounds in it. What you changed and did not sync is still here; for what is in it now, choose “In the FM-1”." },
+    risk: "Community firmware, not by M-VAVE, at your own risk. Only for the FM-1.", stock: "Back to the official firmware", again: "Install the engine again", buttons: "What the buttons do", credit: "Source and licences", unknown: "not in the library", sets: "Sets", inside: "In the FM-1", setname: "Name this set", setsave: "Save as a set", setover: "Replace", setdel: "Delete the set", sure: "Delete the set “{name}”? Its sounds stay in the library and in the FM-1.", edited: "Connected, with {n} sounds in it. What you changed and did not sync is still here; for what is in it now, choose “In the FM-1”.",
+    songs: "Loops", songsread: "Read again", nosongs: "No loops kept yet. Record one on the FM-1, then hold SEQ and hold a white key to keep it.", bars: "{n}-bar loop · {tempo} BPM", midi: "Download MIDI", songdel: "Delete the loop", surely: "Delete loop {n} from the FM-1? There is no way back.", lost: "unknown sound" },
 
 };
 const IS_OTA = (id) => /^ota-/i.test(id.model);           // an FM-1 in update mode
@@ -142,6 +145,7 @@ function drawMachine() {
   $("lamp").classList.toggle("on", !!device);
   $("connect").hidden = !!device;
   drawSets();
+  drawSongs();
   for (const id of ["connect", "install", "clear", "again", "setname", "setsave"]) $(id).disabled = busy;
 }
 function draw() { drawLibrary(); drawMachine(); }
@@ -176,6 +180,33 @@ function saveSet(e) {
   store.set("sets", JSON.stringify(all));
   $("setname").value = "";
   drawSets();
+}
+
+/* ---- the loops kept in the FM-1 ---- */
+async function readSongs() {
+  const songs = [];
+  for (const f of await device.companion.files()) {
+    const n = Number(/^loop-(\d+)\.song$/.exec(f.name)?.[1]), song = n && f.size ? parseSong(await device.companion.read(f.index)) : null;
+    if (song) songs.push({ n, index: f.index, ...song });
+  }
+  device.songs = songs;
+}
+function drawSongs() {
+  $("songs").hidden = !device?.songs;
+  $("songsread").disabled = busy;
+  const known = new Map([...lib.sounds, ...(device?.sounds || [])].map((s) => [idOf(s.id), s]));
+  $("songlist").replaceChildren(...(device?.songs?.length ? device.songs.map((x) => {
+    const what = x.sounds.map((s) => { const one = known.get(s.id); return { name: one?.name || t("lost"), drums: byId.get(one?.id)?.kind === "drum" }; }), names = what.map((w) => w.name).join(" + ");
+    const get = el("button", { type: "button", textContent: "MIDI", title: t("midi"), onclick: () => {
+      const a = el("a", { href: URL.createObjectURL(new Blob([toMidi(x, what, `LOOP ${x.n}`)], { type: "audio/midi" })), download: `muser-loop-${x.n}.mid` });
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    } });
+    const del = el("button", { type: "button", className: "tiny", textContent: "✕", disabled: busy, onclick: () => confirm(t("surely", { n: x.n })) && locked(async () => { await device.companion.remove(x.index); await readSongs(); }) });
+    get.setAttribute("aria-label", `${t("midi")}: ${x.n}`);
+    del.setAttribute("aria-label", `${t("songdel")}: ${x.n}`);
+    return el("li", { title: names }, el("b", {}, x.n), el("span", { className: "what" }, names, el("br"), el("small", {}, t("bars", { n: x.bars, tempo: x.tempo }))), get, del);
+  }) : [el("li", { className: "empty", textContent: t("nosongs") })]));
 }
 
 /* ---- listening ---- */
@@ -234,6 +265,7 @@ async function connect() {
   const bank = parse(bytes);
   const good = bank && bank.layout === lib.engine.layout ? bank : { sounds: [], tables: new Map() };
   device = { companion, output: ours.output, index: file.index, ...good };
+  await readSongs();
   for (const [id, b] of good.tables) if (!sizes.has(id)) sizes.set(id, b.length);
   if (good.sounds.length) {
     const mine = known(saved("wanted", [])), edited = store.get("edited") && mine.length && ids(mine) !== ids(good.sounds);
@@ -329,6 +361,7 @@ $("clear").onclick = () => change([]);
 $("connect").onclick = () => locked(connect);
 $("install").onclick = $("again").onclick = install;
 $("sync").onclick = () => locked(sync);
+$("songsread").onclick = () => locked(readSongs);
 addEventListener("beforeunload", (e) => { if (busy) e.preventDefault(); });
 wanted = known(saved("wanted", []));           // what was chosen last, before an FM-1 is there
 speak();

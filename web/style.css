@@ -92,6 +92,11 @@ progress::-webkit-progress-bar { background: var(--line); } progress::-webkit-pr
 #setname { flex: 1; min-width: 0; background: none; border: 2px solid var(--dim); border-radius: 8px; color: var(--paper); padding: 4px 10px; font-size: 14px; }
 .tiny { background: none; border: 0; padding: 3px 7px; color: var(--dim); font-size: 14px; } .tiny:hover { color: var(--paper); }
 #slots .empty { color: var(--dim); display: block; padding: 18px 4px; }
+#songs { border-top: 2px solid var(--line); } #songs .bar { padding: 6px 0 4px; }
+#songlist { list-style: none; padding: 0 0 10px; max-height: 190px; overflow-y: auto; font-size: 14px; }
+#songlist li { display: flex; align-items: center; gap: 8px; padding: 3px 0; } #songlist .empty { color: var(--dim); display: block; }
+#songlist b { width: 12px; text-align: right; } #songlist .what { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #songlist small { color: var(--dim); font-size: 13px; }
+#machine #songlist button:not(.tiny) { padding: 2px 10px; font-size: 13px; }
 #foot { border-top: 2px solid var(--line); padding-top: 12px; } #sync { width: 100%; font-size: 18px; padding: 10px; }
 #change { font-size: 13px; color: var(--dim); padding-top: 6px; min-height: 25px; }
 footer { padding: 26px 28px 30px; font-size: 13px; } footer a { color: inherit; }

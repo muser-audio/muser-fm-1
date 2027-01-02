@@ -21,7 +21,7 @@ The firmware is the engine; the sounds are a file beside it in the flash, replac
     cc -std=c99 -fsanitize=address,undefined -Iengine tests/play.c engine/msart.c -o bank/play && bank/play bank/sounds.bank
     cc -std=c99 -O2 -Iengine tests/bend.c -lm -o bank/bend && find bank/library -name '*.bank' | xargs -n 1 bank/bend      # after site.py: every measured sound, bent
 
-`tests/bank_sim.py` says how to run the firmware in the simulator (`firmware/tests/buttons.txt`: the buttons, `loop.txt`: the loop). The firmware needs Docker, JieLi's Linux toolchain (`third_party/fm1-base/tools/get_toolchain.sh`) and three files of the AC79 SDK
+`tests/bank_sim.py` says how to run the firmware in the simulator (`firmware/tests/buttons.txt`: the buttons, `loop.txt`: the loop; `tests/song_sim.py`, then `bun test`: loops read by a computer and made into MIDI files). The firmware needs Docker, JieLi's Linux toolchain (`third_party/fm1-base/tools/get_toolchain.sh`) and three files of the AC79 SDK
 (`third_party/fm1-base/bsp/tools/get_sdk.sh`). When gcr.io is out of reach, set `JIELI_DOCKER_IMAGE` to the same image on a mirror,
 by the digest in fm1-base's `tools/toolchain.lock`.
 
@@ -115,7 +115,9 @@ REC and PLAY make a loop of what you play, up to 16 bars of four beats and 256 n
 - Each sound is a track of its own: record the drums, turn PRESET to a bass and the drums play on as they were, REC records the bass over them. Four sounds
   at most, with the one at the keys; after that PRESET changes that one. With SEQ's page open PRESET always does: the same notes, another sound
 - All sounds together have 6 notes; when they run out, the sound with the most gives one up. They share one delay, reverb and chorus: those of the first
-- It keeps notes, not audio, so it follows the tempo. It is lost at power-off
+- It keeps notes, not audio, so it follows the tempo. Kept or not, it is gone from the keys at power-off
+- SEQ held shows eight places for loops: a white key held keeps the loop there, with its tempo and its sounds as they are turned; tapped, it opens the one
+  there and plays it. They outlast updates and new banks, as long as the bank has their sounds. The page lists them and makes MIDI files of them, a track for each sound
 
 After a minute with nothing touched and nothing heard the screen goes dark. Any key, knob, button or MIDI note wakes it, and does what it always does.
 
@@ -123,12 +125,12 @@ With a scale its keys glow, and a key outside it plays the nearest one below. A 
 the heaviest sounds are too much for 6 notes: there is then a note or two less until a sound is chosen.
 
 MIDI comes in over USB and the TRS jack:
-notes, pitch bend (2 semitones), modulation wheel, channel pressure, CC 94 (delay) and CC 91 (reverb), CC 102 (the loop: 1 REC, 2 PLAY, 3 the last layer back, 4 gone). CC 119 asks for the load: the answer is CC 119 (CPU, %)
+notes, pitch bend (2 semitones), modulation wheel, channel pressure, CC 94 (delay) and CC 91 (reverb), CC 102 (the loop: 1 REC, 2 PLAY, 3 the last layer back, 4 gone, 11 to 18 keep it, 21 to 28 open one). CC 119 asks for the load: the answer is CC 119 (CPU, %)
 CC 118 (audio blocks that came too late since power-on) and CC 117 (how deep the second core's stack has been, in 64 bytes; 0: that core is off).
 
 ## Where things are
 
-The app has room for 568 KB, 153 of them free: the engine, and the 3 wavetables most sounds use (`firmware/tables.txt`). The bank has 276 KB of its
+The app has room for 568 KB, 151 of them free: the engine, and the 3 wavetables most sounds use (`firmware/tables.txt`). The bank has 276 KB of its
 own (flash 0x97000 to 0xDC000): the sounds, mostly 1 to 4 KB each with their pictures (a sung choir 13), the partials of measured ones, and any other wavetable they need, 31 KB a frame. A firmware update
 leaves the bank alone. A bank only opens in an engine with the same structs and the wavetables it counts on; else, or after a
 transfer cut short, the screen says NO SOUNDS until a bank is sent.
