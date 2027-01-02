@@ -20,6 +20,7 @@
     <a href="https://github.com/muser-audio/muser-yinse" target="_blank" rel="noopener">yinse</a>
     <a href="https://github.com/muser-audio/muser-singer" target="_blank" rel="noopener">singer</a>
   </nav>
+  <button id="keysopen" type="button" data-t="buttons"></button>
   <button id="lang" class="quiet" type="button"></button>
 </header>
 <p id="lead" data-t="lead"></p>
@@ -69,7 +70,7 @@
 </main>
 <footer>
   <p data-t="risk"></p>
-  <p><a href="https://thefirmwarehub.com/#official" target="_blank" rel="noopener" data-t="stock"></a> · <button id="again" class="link" type="button" data-t="again"></button> · <a href="https://github.com/muser-audio/muser-fm-1#on-the-fm-1" target="_blank" rel="noopener" data-t="buttons"></a> · <a href="licences.txt" target="_blank" data-t="credit"></a></p>
+  <p><a href="https://thefirmwarehub.com/#official" target="_blank" rel="noopener" data-t="stock"></a> · <button id="again" class="link" type="button" data-t="again"></button> · <button id="keysmore" class="link" type="button" data-t="buttons"></button> · <a href="licences.txt" target="_blank" data-t="credit"></a></p>
 </footer>
 <dialog id="confirm" aria-labelledby="confirm-h">
   <form method="dialog">
@@ -77,6 +78,12 @@
     <p data-t="confirm1"></p>
     <p data-t="confirm2"></p>
     <div class="row"><button value="no" class="quiet" data-t="cancel"></button><button value="go" data-t="install"></button></div>
+  </form>
+</dialog>
+<dialog id="keys" aria-labelledby="keys-h">
+  <form method="dialog">
+    <div class="row"><h2 id="keys-h" data-t="buttons"></h2><button class="quiet" data-t="close"></button></div>
+    <div id="keylist"></div>
   </form>
 </dialog>
 <script type="module" src="main.js"></script>
