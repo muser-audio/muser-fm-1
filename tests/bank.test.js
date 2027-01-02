@@ -14,7 +14,7 @@ test("taken apart and put together: the same bytes", () => {
 test("from the library's pieces: the same bytes, and as large as the page says", async () => {
   const sounds = lib.sounds.filter((s) => s.starter), tables = new Map();
   for (const id of sizes.keys()) tables.set(id, await read(`site/tables/${id.toString(16).padStart(8, "0")}`));
-  const pieces = await Promise.all(sounds.map((s) => read(`site/sounds/${s.id.replace("/", ".")}`)));
+  const pieces = await Promise.all(sounds.map((s) => read(`site/sounds/${s.id.replaceAll("/", ".")}`)));
   expect(Buffer.compare(compose(lib.engine.layout, pieces, tables, own), made)).toBe(0);
   expect(measure(sounds.map((s) => ({ size: s.bytes, tables: s.tables })), sizes, own).bytes).toBe(made.length);
 });

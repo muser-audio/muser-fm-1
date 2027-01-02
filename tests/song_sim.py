@@ -69,6 +69,11 @@ client.delete(1)
 expect("songs", 1)
 press(PLAY, 1200)
 expect("loop", 0)
+song(0, 60)                                  # nothing kept there: the one of the firmware
+expect("loop_sounds", 4)
+expect("loop_notes", 228)
+press(PLAY, 1200)
+expect("loop", 0)
 song(4, 60)                                  # the third white key
 expect("loop", 4)
 expect("loop_notes", 3)

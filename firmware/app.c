@@ -53,6 +53,7 @@ static kept_sound *kept(uint32_t id)
 }
 
 /* the songs: in the flash above the update's staging, which neither an update nor a bank touches. Bytes 0xF00..0xF07 of a sector there stay empty (plat.h) */
+#include "demo.h"
 #define SONGS 8u
 static plat_file_t song_file(uint32_t i)
 {
@@ -66,7 +67,9 @@ static const song_head *song_at(uint32_t i)  /* 0: none there */
     plat_file_t f = song_file(i);
     int n = plat_file_size(&f);
     const void *p = plat_file_data(&f);
-    return n > 0 && song_ok(p, (uint32_t)n) ? p : 0;
+    if (n > 0 && song_ok(p, (uint32_t)n))
+        return p;
+    return !i && song_ok(DEMO, sizeof DEMO) ? (const void *)DEMO : 0;      /* the first place is never empty */
 }
 
 /* notes from the keys go to the audio interrupt through a ring: it alone touches the voices */
@@ -1158,7 +1161,7 @@ int app_expect(const char *what, int *got)
         *got = player.loop.state;
     else if (!strcmp(what, "songs"))
         for (*got = 0, i = 0; i < SONGS; i++)
-            *got += song_at(i) != 0;
+            *got += song_at(i) && song_at(i) != (const void *)DEMO;
     else if (!strcmp(what, "loop_notes"))
         *got = (int)player.loop.n;
     else if (!strcmp(what, "loop_bars"))

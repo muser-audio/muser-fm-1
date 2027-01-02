@@ -271,7 +271,6 @@ bow/vsco/violins
 bow/vsco/violins-spiccato
 bow/vsco/violins-tremolo
 drum/cloudbeer/606
-drum/cloudbeer/808
 drum/cloudbeer/909
 kit/alexanderholm/salamander-drums
 kit/avl/avl-percussion@-4

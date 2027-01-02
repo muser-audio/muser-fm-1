@@ -58,3 +58,5 @@ cloudbeer/riser
 cloudbeer/downer
 cloudbeer/sub-boom
 cloudbeer/heartbeat
+# drums: the loop that comes with the firmware (tools/demo.py) plays them, restless-bass, dark-drone and chip-lead
+drum/cloudbeer/808
