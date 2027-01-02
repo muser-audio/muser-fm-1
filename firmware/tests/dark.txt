@@ -1,0 +1,41 @@
+# the screen: dark after a minute of nothing; not while a note sounds; a key, a knob or a MIDI note wakes it and still does its work. A bank whose first sound holds its notes
+wait 600
+expect backlight 16
+wait 58000
+expect backlight 16
+wait 3000
+expect backlight 4
+shot dark.png
+key 7 down
+wait 100
+expect backlight 16
+expect sounding 1
+shot awake.png
+wait 70000
+expect backlight 16
+key 7 up
+wait 1000
+expect backlight 16
+wait 64000
+expect backlight 4
+turn K1 5
+wait 60
+expect backlight 16
+wait 61000
+expect backlight 4
+midi 90 30 64
+wait 60
+expect backlight 16
+midi 80 30 00
+wait 65000
+expect backlight 4
+tap ENV
+wait 60
+expect backlight 16
+expect page 1
+wait 61000
+expect backlight 4
+turn PRESET 1
+wait 100
+expect backlight 16
+expect sound 1

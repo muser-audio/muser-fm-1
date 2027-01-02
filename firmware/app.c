@@ -222,6 +222,8 @@ static struct {
     const char *tell;                        /* over the picture for a while: what was turned (0: nothing), its value */
     int32_t value;
     uint32_t told;
+    uint32_t touched;                        /* when something was last played or turned */
+    uint8_t dark;
     uint8_t page, painted;                   /* PAGE_..: the one asked for, the one on the screen */
     uint8_t arp;                             /* the mode ARP held turns on again */
     uint8_t held;                            /* the button that is down has done its work already */
@@ -241,7 +243,7 @@ static void tell(const char *what, int32_t value)
 {
     ui.tell = what;
     ui.value = value;
-    ui.told = plat_ms();
+    ui.told = ui.touched = plat_ms();
     ui.redraw = 1;
 }
 
@@ -419,6 +421,7 @@ static void buttons(uint32_t btn, uint32_t now)
 }
 static void knob(uint32_t k, int32_t e)
 {
+    ui.touched = plat_ms();
     if (ui.page >= PAGE_ENV && ui.page <= PAGE_FX) {
         k += (ui.page - PAGE_ENV) * 4u;
         tweak.by[k] = tw_turned(&tweak, k, e);
@@ -507,6 +510,8 @@ static void input(void)
             fx.mix[fx_at[k]] = (float)at * 0.01f;
             tell(k ? "REVERB" : "DELAY", at);
         }
+    if (keys | btn | ui.keys | ui.btn)
+        ui.touched = now;
     ui.keys = keys;
     ui.btn = btn;
     lights(btn, keys);
@@ -714,11 +719,30 @@ void app_ui_init(void)
     lcd_fill(0, 0, 240, 240, C_BLACK);
     shown_art = 0;
     ui.redraw = 1;
+    ui.touched = plat_ms();
+}
+/* a minute with nothing touched and nothing heard: black, and as little light behind it as there can be (none at all would stay so until power-off) */
+#define DARK_AFTER 60000u
+static void rest(void)
+{
+    uint32_t i, dark;
+    for (i = 0; i < MS_VOICES; i++)
+        if (synth.v[i].env[0].stage)
+            ui.touched = plat_ms();
+    dark = plat_ms() - ui.touched > DARK_AFTER;
+    if (dark == ui.dark)
+        return;
+    ui.dark = (uint8_t)dark;
+    lcd_fill(0, 0, 240, 240, C_BLACK);
+    shown_art = 0;
+    ui.redraw = 1;
+    plat_backlight(dark ? PLAT_BACKLIGHT_MIN : PLAT_BACKLIGHT_FULL);
 }
 void app_frame(void)
 {
     uint32_t now = plat_ms(), cpu = plat_cpu_pct(), page;
     input();
+    rest();
     ann_tick(now);
     if (cpu > ui.peak)
         ui.peak = cpu;
@@ -730,6 +754,8 @@ void app_frame(void)
         cpu = plat_xruns();
         plat_midi_send(0x0Bu | 0xB0u << 8 | 118u << 16 | (cpu < 127u ? cpu : 127u) << 24, TO_USB);
     }
+    if (ui.dark)
+        return;
     page = nsounds && ui.btn >> B_SEL & 1u ? PAGE_SEL : ui.page;
     if (!page && synth.p->art && nsounds) {
         ui.painted = PAGE_NONE;

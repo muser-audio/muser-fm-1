@@ -106,6 +106,8 @@ These buttons open a page, where K1..K4 are what the screen says; the same butto
 - HOME shows the four macros and the load; held, silence
 - PLAY, REC and SEQ do nothing yet
 
+After a minute with nothing touched and nothing heard the screen goes dark. Any key, knob, button or MIDI note wakes it, and does what it always does.
+
 With a scale its keys glow, and a key outside it plays the nearest one below. A chord is made of the notes of the scale. With everything turned up
 the heaviest sounds are too much for 6 notes: such a sound then has a voice or two less until it is chosen again.
 
