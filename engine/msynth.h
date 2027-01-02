@@ -89,7 +89,7 @@ typedef struct ms_patch {
 
 typedef struct { uint8_t stage, before; float level, t, from, before_t; } ms_env_state;
 typedef struct {
-    uint8_t key, held, layer, of;                    /* of: the msynth in the room it sounds for */
+    uint8_t key, held, layer, of, by_loop;           /* of: the msynth in the room it sounds for; by_loop: the loop struck it, not a hand */
     uint32_t order;
     float pitch, target, velocity, random, pressure, age, since_off, amp;
     ms_env_state env[MS_ENVS];
@@ -122,6 +122,8 @@ typedef struct {                 /* a sound that is played: several can share th
 } msynth;
 struct ms_room {
     msynth *synth;
+    float loop_gain;             /* how loud the notes of the loop are; set it */
+    uint32_t by_loop;            /* the notes that begin now are its */
     uint32_t n, most, order, stereo;                 /* most: notes at once, of all sounds together */
     ms_voice v[MS_VOICES];       /* note i's singers from i * layers on */
     ms_modal modal[MS_NOTES];

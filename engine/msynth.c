@@ -699,7 +699,7 @@ static void voice_render(msynth *s, ms_now *now, ms_voice *v, const float noise[
         for (c = 0; c < channels; c++)
             filter(p, v->svf[c], x[c], n, g, k);
     }
-    level = (1.0f - p->velocity + p->velocity * v->velocity * v->velocity * 1.6f) * s->p->gain;
+    level = (1.0f - p->velocity + p->velocity * v->velocity * v->velocity * 1.6f) * s->p->gain * (v->by_loop ? s->room->loop_gain : 1.0f);
     amp = src[MS_S_ENV] * level * (add[MS_T_AMP] > -1.0f ? 1.0f + add[MS_T_AMP] : 0.0f);
     if (!p->filter && s->wobble > 0.0f)
         amp *= 1.0f - now->wobble;
@@ -949,6 +949,7 @@ void ms_note_on(msynth *s, uint8_t key, float velocity)
                 v[i].inc_at[k / MS_UNISON][k % MS_UNISON] = -1e9f;   /* no pitch yet */
         v[i].layer = (uint8_t)i;
         v[i].of = (uint8_t)s->of;
+        v[i].by_loop = (uint8_t)s->room->by_loop;
         strike(s, &v[i], ms_layer(s->p, i), key, velocity);
     }
 }

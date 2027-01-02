@@ -485,7 +485,7 @@ static void song_keep(uint32_t at)
 {
     const ms_loop *l = &player.loop;
     const plat_file_t f = song_file(at);
-    song_head h = {.magic = SONG_MAGIC, .tempo = player.set.tempo, .grid = l->grid, .effects = fx_of, .hand = l->hand};
+    song_head h = {.magic = SONG_MAGIC, .tempo = player.set.tempo, .grid = (uint8_t)(l->grid | l->down << 3), .effects = fx_of, .hand = l->hand};
     song_note e[16];
     uint32_t i, sum, to = sizeof h, bad;
     if (l->state == LOOP_FIRST || l->state == LOOP_ARMED || !l->n) {
@@ -540,7 +540,8 @@ static void song_open(uint32_t at)
             l->note[l->n++] = x;
         }
     l->length = h->length;
-    l->grid = h->grid;
+    l->grid = h->grid & 7;
+    l->down = h->grid >> 3;
     player.set.tempo = h->tempo;
     fx_of = h->effects;
     for (i = 1; i <= SOUNDS; i++) {          /* the one at the keys last */
@@ -655,6 +656,8 @@ static void knob(uint32_t k, int32_t e)
             player.loop.grid = (uint8_t)clamp(player.loop.grid + e, 0, LOOP_GRIDS - 1);
         else if (k == 2)
             player.loop.click = e > 0;
+        else
+            player.loop.down = (uint8_t)clamp(player.loop.down - e, 0, LOOP_DOWN);
     } else if (k < synth.p->n_macro) {
         int32_t at = clamp((int32_t)percent(synth.macro[k]) + 2 * e, 0, 100);
         synth.macro[k] = (float)at * 0.01f;
@@ -875,8 +878,8 @@ static void draw_songs(void)
 static void draw(uint32_t now)               /* four bars, in the order of the knobs: the macros, or those of a page */
 {
     static const char *const TITLE[7] = {"ENVELOPE", "EDIT", "LFO", "EFFECTS", "ARPEGGIO", "GLOBAL", "LOOP"};
-    static const char *const KNOB[27] = {"ATTACK", "DECAY", "SUSTAIN", "RELEASE", "CUTOFF", "RESO", "DRIVE", "LEVEL", "VIBRATO", "SPEED", "WOBBLE", "SPEED",
-                                         "TIME", "REPEAT", "REVERB", "CHORUS", "MODE", "RATE", "OCTAVES", "HOLD", "KEY", "SCALE", "TEMPO", "CHORD", "TEMPO", "GRID", "CLICK"};
+    static const char *const KNOB[28] = {"ATTACK", "DECAY", "SUSTAIN", "RELEASE", "CUTOFF", "RESO", "DRIVE", "LEVEL", "VIBRATO", "SPEED", "WOBBLE", "SPEED",
+                                         "TIME", "REPEAT", "REVERB", "CHORUS", "MODE", "RATE", "OCTAVES", "HOLD", "KEY", "SCALE", "TEMPO", "CHORD", "TEMPO", "GRID", "CLICK", "VOLUME"};
     static const char *const MODE[ARP_MODES] = {"OFF", "UP", "DOWN", "UP-DN", "RANDOM", "PLAYED"}, *const RATE[PLAY_RATES] = {"1/4", "1/8", "1/8 T", "1/16", "1/16 T", "1/32"},
                       *const SCALE[PLAY_SCALES] = {"ALL", "MAJOR", "MINOR", "PENTA", "PENTA-", "BLUES", "DORIAN", "MIXO", "HARMON", "PHRYG"},
                       *const GRID[LOOP_GRIDS] = {"OFF", "1/8", "1/8 T", "1/16", "1/16 T", "1/32"}, *const CHORD[CHORDS] = {"OFF", "FIFTH", "TRIAD", "SUS4", "7TH", "9TH"};
@@ -901,7 +904,7 @@ static void draw(uint32_t now)               /* four bars, in the order of the k
     cv_blit(0, 0);
     input();
     cv_begin(240, 130, C_BLACK);
-    for (i = 0; i < (page > 6u ? 3u : page ? 4u : synth.p->n_macro); i++) {
+    for (i = 0; i < (page ? 4u : synth.p->n_macro); i++) {
         int32_t x = 10 + (int32_t)i * 57, v = 0;
         const char *name = page ? KNOB[first + i] : synth.p->macro_name[i];
         if (!page) {
@@ -920,6 +923,7 @@ static void draw(uint32_t now)               /* four bars, in the order of the k
             case 5: v = set.scale * 100 / (PLAY_SCALES - 1); put(t, SCALE[set.scale]); break;
             case 9: v = player.loop.grid * 100 / (LOOP_GRIDS - 1); put(t, GRID[player.loop.grid]); break;
             case 10: v = player.loop.click * 100; put(t, player.loop.click ? "ON" : "OFF"); break;
+            case 11: v = 100 - player.loop.down * 100 / LOOP_DOWN; put_int(t, v); break;
             case 8:
             case 6: v = (set.tempo - 40) / 2; put_int(t, set.tempo); break;
             default: v = set.chord * 100 / (CHORDS - 1); put(t, CHORD[set.chord]);
@@ -1171,6 +1175,8 @@ int app_expect(const char *what, int *got)
         *got = (int)player.loop.n;
     else if (!strcmp(what, "loop_bars"))
         *got = (int)player.loop.length / LOOP_BAR;
+    else if (!strcmp(what, "volume"))        /* of the loop, % */
+        *got = 100 - player.loop.down * 100 / LOOP_DOWN;
     else if (!strcmp(what, "tempo"))
         *got = player.set.tempo;
     else if (!strcmp(what, "dark"))

@@ -66,10 +66,15 @@ expect page 9
 turn K1 -20
 turn K2 1
 turn K3 -1
+turn K4 -5
 wait 100
+expect volume 75
 expect tempo 100
 shot page.png
 turn K1 20
+turn K4 9
+wait 60
+expect volume 100
 tap SEQ
 tap PLAY
 wait 100
@@ -208,6 +213,7 @@ expect loop_sounds 2
 tap SEQ
 wait 60
 turn K1 -20
+turn K4 -6
 wait 60
 expect tempo 100
 tap SEQ
@@ -250,6 +256,7 @@ expect loop 4
 expect loop_notes 2
 expect loop_sounds 2
 expect tempo 100
+expect volume 70
 expect sound 2
 expect effects 1
 shot opened.png

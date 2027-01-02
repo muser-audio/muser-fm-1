@@ -10,7 +10,7 @@ export function idOf(text) {                   // FNV-1a, as the FM-1 knows a so
 export function parseSong(bytes) {
   const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
   if (bytes.length < HEAD || v.getUint32(0, true) !== MAGIC) return null;
-  const length = v.getUint16(4, true), n = v.getUint16(6, true), g = GRID[bytes[9]];
+  const length = v.getUint16(4, true), n = v.getUint16(6, true), g = GRID[bytes[9] & 7];
   if (!length || !n || !g || !bytes[8] || bytes.length !== HEAD + 8 * n) return null;
   const sounds = [0, 1, 2, 3].map((i) => ({ id: v.getUint32(12 + KEPT * i, true), notes: [] }));
   for (let at = HEAD; at < bytes.length; at += 8) {

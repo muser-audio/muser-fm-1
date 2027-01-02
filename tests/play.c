@@ -222,6 +222,27 @@ static void loops(void)
     assert(p.loop.length == LOOP_BAR && p.loop.n == 16);
     ticks(LOOP_BAR - (uint32_t)p.loop.at);
     assert(begun(64, LOOP_BAR, at) == 8 && at[0] == 24 && at[1] == 72);
+
+    restart((play_set){.octaves = 1, .tempo = 120});     /* the loop turned down: its notes are silent, one by hand is not */
+    memset(&p.loop, 0, sizeof p.loop);
+    ask(LOOP_REC);
+    tap(60, LOOP_BAR);
+    ask(LOOP_REC);
+    p.loop.down = LOOP_DOWN;
+    ticks(LOOP_BAR);
+    play_on(&p, &s, 67, 100);
+    for (i = 0; i < 40; i++) {
+        static float out[128];
+        ticks(1);
+        ms_render(&room_of_s, out, 64);
+    }
+    for (i = 0; i < MS_VOICES; i++)
+        if (room_of_s.v[i].held)
+            assert(room_of_s.v[i].by_loop ? room_of_s.v[i].amp == 0.0f : room_of_s.v[i].key == 67);
+    play_off(&p, &s, 67);
+    ask(LOOP_CLEAR);
+    ask(LOOP_REC);
+    assert(!p.loop.down);
 }
 
 /* two sounds in a room: each note of the loop keeps its own; what one takes from the other does not click */

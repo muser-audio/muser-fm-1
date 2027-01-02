@@ -16,12 +16,13 @@ typedef struct { uint8_t mode, rate, octaves, hold, key, scale, tempo, chord; } 
 #define LOOP_BAR (4 * LOOP_BEAT)
 #define LOOP_BARS 16
 #define LOOP_NOTES 256
+#define LOOP_DOWN 20             /* steps of 5 % */
 #define LOOP_GRIDS 6             /* the notes begin on: as played, 1/8, 1/8 T, 1/16, 1/16 T, 1/32 */
 enum { LOOP_EMPTY, LOOP_STOPPED, LOOP_ARMED, LOOP_FIRST, LOOP_PLAYING, LOOP_OVER };      /* armed: the first note begins it; first: its length is still open; over: playing and recording */
 enum { LOOP_NOTHING, LOOP_REC, LOOP_PLAY, LOOP_UNDO, LOOP_CLEAR };
 typedef struct { uint16_t at, length, left; uint8_t note, velocity, layer, flags : 4, sound : 4; } loop_note;        /* ticks; left: until it ends, 0: silent */
 typedef struct {
-    volatile uint8_t state, ask, grid, click, full;      /* ask, grid and click may be changed from elsewhere; full: a note found no room */
+    volatile uint8_t state, ask, grid, click, down, full;      /* ask, grid, click and down may be changed from elsewhere; down: how much quieter than played, LOOP_DOWN silent; full: a note found no room */
     uint8_t hand, layer, beep;         /* beep: a beat to be heard, 2 the first of a bar; who sounds it clears it */
     int32_t at;                  /* the next tick; below 0 when the first note came before its beat */
     uint32_t length, n;

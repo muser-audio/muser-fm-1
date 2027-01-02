@@ -63,7 +63,8 @@ int main(int n, char **arg)
         p.loop.note[i] = (loop_note){.at = e[i].at, .length = e[i].length, .note = e[i].note, .velocity = e[i].velocity, .layer = e[i].layer, .sound = e[i].sound & 15u};
     p.loop.n = h->notes;
     p.loop.length = h->length;
-    p.loop.grid = h->grid;
+    p.loop.grid = h->grid & 7;
+    p.loop.down = h->grid >> 3;
     p.loop.hand = h->hand;
     p.loop.state = LOOP_STOPPED;
     p.loop.ask = LOOP_PLAY;

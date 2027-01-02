@@ -153,7 +153,7 @@ static void obey(ms_play *p, msynth *s, uint32_t ask)
     case LOOP_EMPTY:
         if (ask == LOOP_REC) {
             from_start(l);
-            l->length = l->layer = 0;
+            l->length = l->layer = l->down = 0;      /* a new one sounds as it is played */
             l->state = LOOP_ARMED;
         }
         break;
@@ -200,7 +200,9 @@ static void tick(ms_play *p, msynth *s)
         if (place(l, e) % l->length != (uint32_t)l->at)
             continue;
         if (!(e->flags & (SKIP | OPEN))) {
+            s->room->by_loop = 1;
             ms_note_on(s + e->sound, e->note, (float)e->velocity / 127.0f);
+            s->room->by_loop = 0;
             e->left = e->length;
         }
         e->flags &= 15u & ~SKIP;
@@ -216,6 +218,8 @@ void loop_tick(ms_play *p, msynth *s, uint32_t frames)
 {
     ms_loop *l = &p->loop;
     uint32_t ask = l->ask;
+    float loud = 1.0f - (float)l->down / LOOP_DOWN;
+    s->room->loop_gain = loud * loud;
     if (ask) {
         l->ask = LOOP_NOTHING;
         obey(p, s, ask);
@@ -232,7 +236,7 @@ int song_ok(const void *data, uint32_t bytes)
     const song_note *e = (const void *)(h + 1);
     uint32_t i;
     if (!data || bytes < sizeof *h || h->magic != SONG_MAGIC || !h->notes || h->notes > LOOP_NOTES || bytes != sizeof *h + h->notes * sizeof *e ||
-        !h->length || h->length % LOOP_BAR || h->length > LOOP_BARS * LOOP_BAR || h->tempo < 40 || h->tempo > 240 || h->grid >= LOOP_GRIDS || h->effects >= SONG_SOUNDS || h->hand >= SONG_SOUNDS)
+        !h->length || h->length % LOOP_BAR || h->length > LOOP_BARS * LOOP_BAR || h->tempo < 40 || h->tempo > 240 || (h->grid & 7) >= LOOP_GRIDS || h->grid >> 3 > LOOP_DOWN || h->effects >= SONG_SOUNDS || h->hand >= SONG_SOUNDS)
         return 0;
     for (i = 0; i < h->notes; i++)
         if (e[i].at >= h->length || !e[i].length || e[i].length > h->length || e[i].note > 127 || !e[i].velocity || e[i].velocity > 127 || e[i].sound >= SONG_SOUNDS || !h->sound[e[i].sound].id)

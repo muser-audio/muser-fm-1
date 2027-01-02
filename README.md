@@ -99,7 +99,7 @@ These buttons open a page, where K1..K4 are what the screen says; the same butto
 | FX | delay time | repeats | reverb time | chorus |
 | ARP | mode | rate | octaves | hold (also without the arpeggiator) |
 | GLO | key | scale | tempo | chord |
-| SEQ | tempo | grid of the loop | click | |
+| SEQ | tempo | grid of the loop | click | volume of the loop |
 
 - ARP held turns the arpeggiator on and off
 - SAVE keeps the sound as it is turned now (120 sounds at most), and the ARP and GLO pages, over power-off; held for a second, the sound is as it was made
@@ -112,6 +112,7 @@ REC and PLAY make a loop of what you play, up to 16 bars of four beats and 256 n
 - REC while it plays records over it, and REC again stops recording; each time is a layer. REC held takes the last layer back
 - PLAY stops and starts it; held for a second, the loop is gone
 - The grid (SEQ, K2) moves the notes to the nearest 1/16, or what you choose, when they play: what you played is kept, so it can be changed later
+- The volume (SEQ, K4) is the loop's alone: what you play over it stays as loud. It is kept with the loop; a new loop begins at 100
 - Each sound is a track of its own: record the drums, turn PRESET to a bass and the drums play on as they were, REC records the bass over them. Four sounds
   at most, with the one at the keys; after that PRESET changes that one. With SEQ's page open PRESET always does: the same notes, another sound
 - All sounds together have 6 notes; when they run out, the sound with the most gives one up. They share one delay, reverb and chorus: those of the first
